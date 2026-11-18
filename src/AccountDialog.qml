@@ -1,0 +1,192 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Add or edit a record. The backend validates, and its error comes back into
+// this dialog so the typed values are never lost.
+Dialog {
+    id: dialog
+
+    property string mode: "add"
+    property string accountId
+    property string errorText
+
+    signal submitted(string name, string amount, string dueDate, string info)
+
+    width: 568
+    padding: 24
+    modal: true
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    closePolicy: Popup.CloseOnEscape
+
+    function openAdd() {
+        mode = "add";
+        accountId = "";
+        nameField.text = "";
+        amountField.text = "";
+        dueField.text = Qt.formatDate(new Date(), "yyyy-MM-dd");
+        notesField.text = "";
+        errorText = "";
+        open();
+    }
+
+    function openEdit(account) {
+        mode = "edit";
+        accountId = account.id;
+        nameField.text = account.name;
+        amountField.text = account.amount;
+        dueField.text = account.dueDate;
+        notesField.text = account.info;
+        errorText = "";
+        open();
+    }
+
+    // The popup grabs focus itself when it opens, so the field has to ask for
+    // it once that has settled or typing would go to the popup.
+    onOpened: Qt.callLater(function() {
+        nameField.forceActiveFocus();
+        nameField.selectAll();
+    })
+
+    background: Rectangle {
+        color: theme.panel
+        radius: Math.min(8, theme.radius)
+        border.width: 1
+        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+    }
+
+    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+
+    contentItem: ColumnLayout {
+        width: dialog.availableWidth
+        spacing: 14
+
+        Text {
+            text: dialog.mode === "edit" ? qsTr("Edit account") : qsTr("New account")
+            color: theme.foreground
+            font.pixelSize: 20
+            font.bold: true
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+            Text {
+                text: qsTr("NAME")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            Field {
+                id: nameField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Person or account name")
+                onAccepted: dialog.trySubmit()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 14
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                Text {
+                    text: qsTr("AMOUNT (%1)").arg(ledger.currency)
+                    color: theme.muted
+                    font.pixelSize: 10
+                    font.bold: true
+                    font.letterSpacing: 0.8
+                }
+                Field {
+                    id: amountField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("500")
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    onAccepted: dialog.trySubmit()
+                }
+                Text {
+                    text: qsTr("Positive: they owe you · Negative: you owe them")
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                Text {
+                    text: qsTr("DUE DATE")
+                    color: theme.muted
+                    font.pixelSize: 10
+                    font.bold: true
+                    font.letterSpacing: 0.8
+                }
+                Field {
+                    id: dueField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("YYYY-MM-DD")
+                    onAccepted: dialog.trySubmit()
+                }
+                Text {
+                    text: qsTr("Optional; reminders use this date.")
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+            Text {
+                text: qsTr("NOTES")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            NotesField {
+                id: notesField
+                Layout.fillWidth: true
+                Layout.preferredHeight: 104
+                placeholderText: qsTr("Phone number, what it was for, anything to remember")
+            }
+        }
+
+        Text {
+            visible: dialog.errorText.length > 0
+            text: dialog.errorText
+            color: theme.red
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            FlatButton {
+                text: qsTr("Cancel")
+                onClicked: dialog.close()
+            }
+            AccentButton {
+                text: dialog.mode === "edit" ? qsTr("Save changes") : qsTr("Add account")
+                onClicked: dialog.trySubmit()
+            }
+        }
+    }
+
+    function trySubmit() {
+        errorText = "";
+        submitted(nameField.text, amountField.text, dueField.text, notesField.text);
+    }
+}

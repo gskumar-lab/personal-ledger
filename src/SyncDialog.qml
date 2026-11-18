@@ -1,0 +1,262 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// The TUI's interactive git sync: commit, pull, resolve a data.json conflict
+// by choosing a side, then push. Auto-sync runs the same steps silently after
+// each change, and any conflict lands here for a decision.
+Dialog {
+    id: dialog
+
+    width: 660
+    padding: 24
+    modal: true
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    closePolicy: Popup.CloseOnEscape
+
+    function openDialog() {
+        commitField.text = "";
+        remoteField.text = sync.hasRemote ? sync.remoteUrl : "";
+        sync.refresh();
+        open();
+    }
+
+    background: Rectangle {
+        color: theme.panel
+        radius: Math.min(8, theme.radius)
+        border.width: 1
+        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+    }
+
+    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+
+    contentItem: ColumnLayout {
+        width: dialog.availableWidth
+        spacing: 14
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Text {
+                text: qsTr("Git sync")
+                color: theme.foreground
+                font.pixelSize: 20
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Rectangle {
+                width: 8
+                height: 8
+                radius: 4
+                color: sync.syncing ? theme.yellow : sync.hasRemote ? theme.green : theme.muted
+            }
+            Text {
+                text: sync.syncing ? qsTr("Syncing…")
+                     : sync.statusText.length > 0 ? sync.statusText
+                     : qsTr("Idle")
+                color: theme.muted
+                font.pixelSize: 12
+                elide: Text.ElideRight
+                Layout.maximumWidth: 260
+            }
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 16
+            rowSpacing: 6
+
+            Text {
+                text: qsTr("FOLDER")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            Text {
+                text: ledger.dataDirectory
+                color: theme.foreground
+                font.pixelSize: 12
+                elide: Text.ElideMiddle
+                Layout.fillWidth: true
+            }
+
+            Text {
+                text: qsTr("BRANCH")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            Text {
+                text: sync.branch
+                color: theme.foreground
+                font.pixelSize: 12
+            }
+
+            Text {
+                text: qsTr("REMOTE")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            Text {
+                text: sync.hasRemote ? sync.remoteUrl : qsTr("Not configured")
+                color: sync.hasRemote ? theme.foreground : theme.yellow
+                font.pixelSize: 12
+                elide: Text.ElideMiddle
+                Layout.fillWidth: true
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: !sync.hasRemote
+            Field {
+                id: remoteField
+                Layout.fillWidth: true
+                placeholderText: qsTr("https://github.com/you/ledger.git")
+            }
+            FlatButton {
+                text: qsTr("Set remote")
+                onClicked: sync.addRemote(remoteField.text)
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+            Text {
+                text: qsTr("COMMIT MESSAGE")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            Field {
+                id: commitField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Leave empty for an automatic message")
+                onAccepted: dialog.startSync()
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: sync.conflict
+            implicitHeight: conflictLayout.implicitHeight + 24
+            radius: Math.min(4, theme.radius)
+            color: Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.10)
+            border.width: 1
+            border.color: Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.5)
+
+            ColumnLayout {
+                id: conflictLayout
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+                Text {
+                    text: qsTr("Merge conflict in data.json")
+                    color: theme.red
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                Text {
+                    text: qsTr("Choose the data to keep. The other side is replaced, so export a copy first if it matters.")
+                    color: theme.foreground
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                RowLayout {
+                    spacing: 8
+                    FlatButton {
+                        text: qsTr("Keep local")
+                        onClicked: sync.resolveConflict(0)
+                    }
+                    FlatButton {
+                        text: qsTr("Keep remote")
+                        onClicked: sync.resolveConflict(1)
+                    }
+                    FlatButton {
+                        text: qsTr("Abort sync")
+                        danger: true
+                        onClicked: sync.resolveConflict(2)
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+            Text {
+                text: qsTr("SYNC LOG")
+                color: theme.muted
+                font.pixelSize: 10
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 150
+                radius: Math.min(4, theme.radius)
+                color: theme.darkerBackground
+                border.width: 1
+                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                      theme.foreground.b, 0.12)
+
+                Flickable {
+                    id: logFlick
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    contentWidth: width
+                    contentHeight: logText.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Text {
+                        id: logText
+                        width: logFlick.width
+                        text: sync.logText.length > 0 ? sync.logText : qsTr("Nothing to show yet.")
+                        color: theme.muted
+                        font.pixelSize: 11
+                        font.family: "monospace"
+                        wrapMode: Text.Wrap
+                    }
+
+                    onContentHeightChanged: {
+                        if (contentHeight > height)
+                            contentY = contentHeight - height;
+                    }
+
+                    ScrollBar.vertical: ScrollBar {}
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            FlatButton {
+                text: qsTr("Close")
+                onClicked: dialog.close()
+            }
+            AccentButton {
+                text: sync.syncing ? qsTr("Syncing…") : qsTr("Sync now")
+                enabled: !sync.syncing && !sync.conflict
+                onClicked: dialog.startSync()
+            }
+        }
+    }
+
+    function startSync() {
+        sync.sync(commitField.text, sync.hasRemote ? "" : remoteField.text);
+    }
+}

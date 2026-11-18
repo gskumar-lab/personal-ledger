@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Ledger
+Comment=Track who owes you and who you owe
+Name[hi]=लेजर
+Comment[hi]=जानें किसे पैसे देने हैं और किससे लेने हैं
+Comment[de]=Behalte im Blick, wer dir Geld schuldet und wem du Geld schuldest
+Comment[es]=Controla quién te debe y a quién le debes
+Comment[fr]=Suivez qui vous doit de l'argent et à qui vous en devez
+Exec=ledger-app
+Icon=ledger-app
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=ledger-app

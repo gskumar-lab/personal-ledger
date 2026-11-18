@@ -1,0 +1,158 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Everything overdue or due in the next week, the same window the TUI checks.
+Dialog {
+    id: dialog
+
+    signal remindRequested(string id)
+    signal recordRequested(string id)
+
+    width: 640
+    padding: 24
+    modal: true
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    closePolicy: Popup.CloseOnEscape
+
+    background: Rectangle {
+        color: theme.panel
+        radius: Math.min(8, theme.radius)
+        border.width: 1
+        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+    }
+
+    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+
+    contentItem: ColumnLayout {
+        width: dialog.availableWidth
+        spacing: 12
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Text {
+                text: qsTr("Reminders")
+                color: theme.foreground
+                font.pixelSize: 20
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Chip {
+                visible: ledger.reminders.length > 0
+                label: ledger.reminders.length + " " + qsTr("DUE")
+                tint: ledger.overdueCount > 0 ? theme.red : theme.yellow
+            }
+        }
+
+        Text {
+            text: qsTr("Overdue accounts first, then everything due within seven days.")
+            color: theme.muted
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+
+        ListView {
+            id: reminderList
+            Layout.fillWidth: true
+            Layout.preferredHeight: 360
+            model: ledger.reminders
+            clip: true
+            spacing: 4
+            visible: count > 0
+
+            delegate: Rectangle {
+                id: reminderRow
+                width: reminderList.width
+                height: 64
+                radius: Math.min(4, theme.radius)
+                color: rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+
+                HoverHandler { id: rowHover }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    spacing: 12
+
+                    Rectangle {
+                        width: 3
+                        height: parent.height - 18
+                        radius: 2
+                        color: modelData.overdue ? theme.red : theme.yellow
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Text {
+                            text: modelData.name
+                            color: theme.foreground
+                            font.pixelSize: 14
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        DueLine {
+                            dueDate: modelData.dueDate
+                            days: modelData.daysUntil
+                            paid: false
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    Money {
+                        amount: modelData.remaining
+                        signed: true
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+
+                    FlatButton {
+                        text: qsTr("Remind")
+                        onClicked: dialog.remindRequested(modelData.id)
+                    }
+                    FlatButton {
+                        text: qsTr("Open")
+                        onClicked: dialog.recordRequested(modelData.id)
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 150
+            visible: ledger.reminders.length === 0
+            spacing: 6
+            Item { Layout.fillHeight: true }
+            Text {
+                text: qsTr("Nothing is overdue or due in the next seven days.")
+                color: theme.muted
+                font.pixelSize: 13
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+            }
+            Text {
+                text: qsTr("Add a due date to an account and it shows up here.")
+                color: theme.muted
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+            }
+            Item { Layout.fillHeight: true }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            FlatButton {
+                text: qsTr("Close")
+                onClicked: dialog.close()
+            }
+        }
+    }
+}

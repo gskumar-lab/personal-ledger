@@ -1,0 +1,11 @@
+QT += core gui qml quick quickcontrols2 testlib dbus
+CONFIG += c++17 testcase
+TARGET = ledger-app_tests
+TEMPLATE = app
+
+INCLUDEPATH += ../src
+
+HEADERS += ../src/account.h ../src/accountsmodel.h ../src/filepicker.h ../src/gitsync.h \
+           ../src/ledger.h ../src/theme.h ../src/translator.h
+SOURCES += ledger-app_tests.cpp ../src/accountsmodel.cpp ../src/gitsync.cpp \
+           ../src/ledger.cpp ../src/theme.cpp ../src/translator.cpp

@@ -1,0 +1,425 @@
+#include "gitsync.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QVariantMap>
+
+#include <memory>
+
+namespace {
+
+QProcessEnvironment gitEnvironment()
+{
+    auto environment = QProcessEnvironment::systemEnvironment();
+    // Never wait for a username on a terminal nobody can see.
+    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    environment.insert(QStringLiteral("GIT_MERGE_AUTOEDIT"), QStringLiteral("no"));
+    environment.insert(QStringLiteral("GIT_EDITOR"), QStringLiteral("true"));
+    return environment;
+}
+
+} // namespace
+
+GitSync::GitSync(const QString &repository, QObject *parent)
+    : QObject(parent), m_repository(repository)
+{
+    refresh();
+}
+
+GitSync::Result GitSync::run(const QStringList &arguments, int timeout) const
+{
+    Result result;
+    QProcess process;
+    process.setWorkingDirectory(m_repository);
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.setProcessEnvironment(gitEnvironment());
+    process.start(QStringLiteral("git"), arguments);
+    if (!process.waitForFinished(timeout)) {
+        process.kill();
+        process.waitForFinished(1000);
+        result.output = tr("Git did not answer in time.");
+        return result;
+    }
+    result.ok = process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+    result.output = QString::fromUtf8(process.readAll()).trimmed();
+    return result;
+}
+
+void GitSync::exec(const QStringList &arguments, std::function<void(bool, const QString &)> done)
+{
+    auto *process = new QProcess(this);
+    process->setWorkingDirectory(m_repository);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    process->setProcessEnvironment(gitEnvironment());
+    auto handled = std::make_shared<bool>(false);
+    auto complete = [process, done, handled](bool ok, const QString &output) {
+        if (*handled)
+            return;
+        *handled = true;
+        process->deleteLater();
+        done(ok, output);
+    };
+    connect(process, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            complete(false, tr("Could not start Git."));
+    });
+    connect(process, &QProcess::finished, this,
+            [process, complete](int code, QProcess::ExitStatus status) {
+                const QString output = QString::fromUtf8(process->readAll()).trimmed();
+                complete(status == QProcess::NormalExit && code == 0, output);
+            });
+    process->start(QStringLiteral("git"), arguments);
+}
+
+void GitSync::refresh()
+{
+    const Result remoteResult = run({QStringLiteral("remote"), QStringLiteral("get-url"),
+                                     QStringLiteral("origin")}, 3000);
+    const QString remote = remoteResult.ok ? remoteResult.output : QString();
+
+    Result branchResult = run({QStringLiteral("rev-parse"), QStringLiteral("--abbrev-ref"),
+                               QStringLiteral("HEAD")}, 3000);
+    if (!branchResult.ok || branchResult.output.isEmpty()
+        || branchResult.output == QLatin1String("HEAD")) {
+        branchResult = run({QStringLiteral("symbolic-ref"), QStringLiteral("--short"),
+                            QStringLiteral("HEAD")}, 3000);
+    }
+    QString branch = branchResult.ok ? branchResult.output : QString();
+    if (branch.isEmpty())
+        branch = QStringLiteral("main");
+
+    const bool changed = remote != m_remoteUrl || branch != m_branch;
+    m_remoteUrl = remote;
+    m_branch = branch;
+    if (changed)
+        emit stateChanged();
+}
+
+bool GitSync::prepareRepository(QString *error)
+{
+    if (m_repository.isEmpty() || !QFileInfo(m_repository).isDir()) {
+        *error = tr("The data folder does not exist.");
+        return false;
+    }
+    if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty()) {
+        *error = tr("Git is not installed.");
+        return false;
+    }
+
+    const Result inside = run({QStringLiteral("rev-parse"), QStringLiteral("--is-inside-work-tree")});
+    if (!inside.ok || inside.output.trimmed() != QLatin1String("true")) {
+        const Result init = run({QStringLiteral("init")});
+        if (!init.ok) {
+            *error = tr("Could not initialize Git: %1").arg(init.output);
+            return false;
+        }
+    }
+
+    if (!run({QStringLiteral("rev-parse"), QStringLiteral("--verify"), QStringLiteral("HEAD")}).ok) {
+        run({QStringLiteral("add"), QStringLiteral("data.json")});
+        const Result commit = run({QStringLiteral("commit"), QStringLiteral("-m"),
+                                   QStringLiteral("Initial commit")});
+        if (!commit.ok) {
+            *error = tr("Could not create the first commit. Set git user.name and user.email.");
+            return false;
+        }
+    }
+    return true;
+}
+
+void GitSync::sync(const QString &commitMessage, const QString &remoteUrl)
+{
+    if (m_syncing) {
+        emit finished(false, tr("A sync is already running."));
+        return;
+    }
+    begin(false, commitMessage, remoteUrl);
+}
+
+void GitSync::autoSync()
+{
+    refresh();
+    if (!hasRemote())
+        return;
+    if (m_syncing) {
+        m_autoPending = true;
+        return;
+    }
+    begin(true, autoMessage(), {});
+}
+
+void GitSync::begin(bool automatic, const QString &commitMessage, const QString &remoteUrl)
+{
+    m_syncing = true;
+    m_conflict = false;
+    m_automatic = automatic;
+    m_commitMessage = commitMessage;
+    m_pendingRemote = remoteUrl.trimmed();
+    m_log.clear();
+    append(tr("Starting sync…"));
+    setStatus(tr("Preparing repository…"));
+    emit stateChanged();
+
+    QString error;
+    if (!prepareRepository(&error)) {
+        finish(false, error);
+        return;
+    }
+    refresh();
+
+    if (!m_pendingRemote.isEmpty() && m_pendingRemote != m_remoteUrl) {
+        append(tr("Using remote %1").arg(m_pendingRemote));
+        const Result add = run({QStringLiteral("remote"), QStringLiteral("add"),
+                                QStringLiteral("origin"), m_pendingRemote});
+        if (!add.ok) {
+            run({QStringLiteral("remote"), QStringLiteral("set-url"), QStringLiteral("origin"),
+                 m_pendingRemote});
+        }
+        refresh();
+    }
+
+    if (m_remoteUrl.isEmpty()) {
+        finish(false, tr("No remote repository configured."));
+        return;
+    }
+
+    setStatus(tr("Committing local changes…"));
+    exec({QStringLiteral("status"), QStringLiteral("--porcelain"), QStringLiteral("data.json")},
+         [this](bool ok, const QString &output) {
+             if (!ok) {
+                 finish(false, tr("Could not read the repository status."));
+                 return;
+             }
+             if (output.trimmed().isEmpty()) {
+                 append(tr("No local changes to commit."));
+                 continueAfterCommit();
+                 return;
+             }
+             exec({QStringLiteral("add"), QStringLiteral("data.json")},
+                  [this](bool added, const QString &addOutput) {
+                      if (!added) {
+                          finish(false, tr("Could not stage data.json: %1").arg(addOutput));
+                          return;
+                      }
+                      const QString message = m_commitMessage.trimmed().isEmpty()
+                                                  ? autoMessage()
+                                                  : m_commitMessage.trimmed();
+                      exec({QStringLiteral("commit"), QStringLiteral("-m"), message},
+                           [this](bool committed, const QString &commitOutput) {
+                               if (!committed) {
+                                   finish(false, tr("Could not commit: %1").arg(commitOutput));
+                                   return;
+                               }
+                               append(tr("Committed local changes."));
+                               continueAfterCommit();
+                           });
+                  });
+         });
+}
+
+void GitSync::continueAfterCommit()
+{
+    pull();
+}
+
+void GitSync::pull()
+{
+    setStatus(tr("Pulling from %1…").arg(m_branch));
+    // Force a merge. A user-wide pull.rebase setting would turn the conflict
+    // into a rebase, where --ours means the remote side and the abort command
+    // differs; the conflict UI is written for merges.
+    exec({QStringLiteral("-c"), QStringLiteral("pull.rebase=false"),
+          QStringLiteral("-c"), QStringLiteral("core.editor=true"), QStringLiteral("pull"),
+          QStringLiteral("origin"), m_branch, QStringLiteral("--no-rebase"),
+          QStringLiteral("--no-edit")},
+         [this](bool ok, const QString &output) {
+             if (ok) {
+                 if (!output.isEmpty())
+                     append(output);
+                 push();
+                 return;
+             }
+
+             const Result conflicts = run({QStringLiteral("ls-files"), QStringLiteral("-u")});
+             if (conflicts.output.contains(QStringLiteral("data.json"))) {
+                 setConflict(true);
+                 setStatus(tr("Merge conflict in data.json. Choose which side to keep."));
+                 append(tr("A merge conflict needs a decision."));
+                 m_syncing = false;
+                 emit stateChanged();
+                 emit conflictDetected();
+                 if (m_automatic)
+                     notify(tr("Ledger"), tr("Merge conflict detected. Open Sync to resolve."),
+                            true);
+                 return;
+             }
+
+             append(tr("Pull failed; trying to push anyway."));
+             if (!output.isEmpty())
+                 append(output);
+             push();
+         });
+}
+
+void GitSync::push()
+{
+    setStatus(tr("Pushing to %1…").arg(m_branch));
+    exec({QStringLiteral("push"), QStringLiteral("-u"), QStringLiteral("origin"), m_branch},
+         [this](bool ok, const QString &output) {
+             if (ok) {
+                 if (!output.isEmpty())
+                     append(output);
+                 finish(true, tr("Sync complete."));
+             } else {
+                 if (!output.isEmpty())
+                     append(output);
+                 finish(false, tr("Push failed. Check your network or credentials."));
+             }
+         });
+}
+
+void GitSync::resolveConflict(int choice)
+{
+    if (!m_conflict) {
+        emit finished(false, tr("There is no conflict to resolve."));
+        return;
+    }
+
+    setConflict(false);
+    m_syncing = true;
+    emit stateChanged();
+
+    if (choice == 2) {
+        Result abort = run({QStringLiteral("merge"), QStringLiteral("--abort")});
+        if (!abort.ok) {
+            // An older sync may have left a rebase behind; clear that too.
+            const Result rebaseAbort = run({QStringLiteral("rebase"), QStringLiteral("--abort")});
+            if (rebaseAbort.ok)
+                abort = rebaseAbort;
+        }
+        if (!abort.ok)
+            append(abort.output);
+        finish(false, tr("Sync aborted. Data is safe but out of sync."));
+        return;
+    }
+
+    const QString side = choice == 1 ? QStringLiteral("--theirs") : QStringLiteral("--ours");
+    const QString message = choice == 1 ? tr("Conflict resolved: kept remote data")
+                                        : tr("Conflict resolved: kept local data");
+    setStatus(tr("Resolving conflict…"));
+    exec({QStringLiteral("checkout"), side, QStringLiteral("data.json")},
+         [this, message](bool ok, const QString &output) {
+             if (!ok) {
+                 finish(false, tr("Could not take the chosen side: %1").arg(output));
+                 return;
+             }
+             exec({QStringLiteral("add"), QStringLiteral("data.json")},
+                  [this, message](bool added, const QString &addOutput) {
+                      if (!added) {
+                          finish(false, tr("Could not stage the resolved file: %1").arg(addOutput));
+                          return;
+                      }
+                      exec({QStringLiteral("commit"), QStringLiteral("-m"), message},
+                           [this](bool committed, const QString &commitOutput) {
+                               if (!committed) {
+                                   finish(false,
+                                          tr("Could not commit the resolution: %1")
+                                              .arg(commitOutput));
+                                   return;
+                               }
+                               emit dataReloaded();
+                               refresh();
+                               push();
+                           });
+                  });
+         });
+}
+
+void GitSync::finish(bool ok, const QString &message)
+{
+    m_syncing = false;
+    m_conflict = false;
+    setStatus(message);
+    append(message);
+    emit finished(ok, message);
+    emit stateChanged();
+
+    if (m_automatic)
+        notify(tr("Ledger"), ok ? tr("Cloud sync complete.") : message, !ok);
+
+    if (m_autoPending && !m_conflict) {
+        m_autoPending = false;
+        autoSync();
+    }
+}
+
+void GitSync::append(const QString &line)
+{
+    if (line.isEmpty())
+        return;
+    if (!m_log.isEmpty())
+        m_log.append(QLatin1Char('\n'));
+    m_log.append(line);
+    emit stateChanged();
+}
+
+void GitSync::setStatus(const QString &text)
+{
+    m_statusText = text;
+    emit stateChanged();
+}
+
+void GitSync::setConflict(bool conflict)
+{
+    if (m_conflict == conflict)
+        return;
+    m_conflict = conflict;
+    emit stateChanged();
+}
+
+void GitSync::addRemote(const QString &url)
+{
+    const QString trimmed = url.trimmed();
+    if (trimmed.isEmpty()) {
+        setStatus(tr("Enter a remote URL first."));
+        return;
+    }
+    Result result = run({QStringLiteral("remote"), QStringLiteral("add"),
+                         QStringLiteral("origin"), trimmed});
+    if (!result.ok) {
+        result = run({QStringLiteral("remote"), QStringLiteral("set-url"),
+                      QStringLiteral("origin"), trimmed});
+    }
+    if (result.ok) {
+        refresh();
+        setStatus(tr("Remote set to %1.").arg(m_remoteUrl));
+        append(tr("Remote set to %1.").arg(m_remoteUrl));
+    } else {
+        setStatus(tr("Could not set the remote: %1").arg(result.output));
+    }
+}
+
+QString GitSync::autoMessage() const
+{
+    return tr("Autosync: %1")
+        .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+}
+
+void GitSync::notify(const QString &title, const QString &body, bool critical) const
+{
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
+    QVariantMap hints;
+    hints.insert(QStringLiteral("urgency"), static_cast<uchar>(critical ? 2 : 1));
+    message << QStringLiteral("ledger-app") << 0u << QStringLiteral("ledger-app") << title << body
+            << QStringList() << hints << 4000;
+    QDBusConnection::sessionBus().send(message);
+}

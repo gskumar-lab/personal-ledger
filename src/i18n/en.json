@@ -1,0 +1,5 @@
+{
+  "Due %1 · %n day(s) overdue": { "one": "Due %1 · %n day overdue", "other": "Due %1 · %n days overdue" },
+  "Due %1 · %n day(s) left": { "one": "Due %1 · %n day left", "other": "Due %1 · %n days left" },
+  "%n payment(s)": { "one": "%n payment", "other": "%n payments" }
+}
