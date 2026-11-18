@@ -525,6 +525,7 @@ ApplicationWindow {
                                         onClicked: {
                                             ledger.sortMode = modelData.key;
                                             sortPopup.close();
+                                            list.forceActiveFocus();
                                         }
                                     }
                                 }
