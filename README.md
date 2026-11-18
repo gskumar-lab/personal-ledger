@@ -11,7 +11,7 @@ data.
 
 - Pending and settled accounts, with the balance, notes, and payment history
   for the selected record.
-- Add, edit, delete, and revert records.
+- Add, edit, and delete records, and revert individual payments from a record's history.
 - Log money received or given; a balance that reaches zero settles the record
   exactly like the TUI.
 - Totals for money to receive and money to pay.
@@ -31,6 +31,7 @@ data.
 | `A` | Add an account |
 | `E` | Edit the selected account |
 | `D` | Delete the selected account |
+| `R` | Revert the latest payment (each history row has its own button) |
 | `W` | WhatsApp reminder |
 | `M` | Reminders |
 | `S` | Sort order |

@@ -13,7 +13,7 @@ Rectangle {
     signal payRequested(string id)
     signal editRequested(string id)
     signal deleteRequested(string id)
-    signal revertRequested(string id)
+    signal revertPaymentRequested(string id, int paymentIndex)
     signal remindRequested(string id)
 
     color: theme.darkerBackground
@@ -252,6 +252,14 @@ Rectangle {
                                 color: theme.muted
                                 font.pixelSize: 12
                             }
+                            FlatButton {
+                                text: qsTr("Revert")
+                                implicitHeight: 24
+                                leftPadding: 6
+                                rightPadding: 6
+                                font.pixelSize: 11
+                                onClicked: pane.revertPaymentRequested(pane.account.id, index)
+                            }
                         }
                         Text {
                             text: modelData.desc || ""
@@ -297,12 +305,6 @@ Rectangle {
                         text: qsTr("Remind")
                         visible: pane.account.paid !== true
                         onClicked: pane.remindRequested(pane.account.id)
-                    }
-                    FlatButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Revert")
-                        visible: pane.account.paid === true
-                        onClicked: pane.revertRequested(pane.account.id)
                     }
                     FlatButton {
                         Layout.fillWidth: true

@@ -563,7 +563,7 @@ QString Ledger::logPayment(const QString &id, const QString &type, const QString
     QJsonObject object = m_accounts.at(index).toObject();
     const QString status = object.value(QStringLiteral("status")).toString();
     if (status == QLatin1String("paid"))
-        return tr("This account is settled. Revert it to pending first.");
+        return tr("This account is settled. Revert a payment from its history to reopen it.");
 
     const double total = ledgerNumber(object.value(QStringLiteral("amount")));
     const double paid = ledgerNumber(object.value(QStringLiteral("amount_paid")));
@@ -609,7 +609,7 @@ QString Ledger::logPayment(const QString &id, const QString &type, const QString
     return {};
 }
 
-QString Ledger::revertAccount(const QString &id)
+QString Ledger::revertPayment(const QString &id, int paymentIndex)
 {
     if (m_dataError)
         return tr("The data file could not be read. Fix it before making changes.");
@@ -618,9 +618,30 @@ QString Ledger::revertAccount(const QString &id)
     if (index < 0)
         return tr("That record no longer exists.");
 
-    const QJsonArray before = m_accounts;
     QJsonObject object = m_accounts.at(index).toObject();
-    object.insert(QStringLiteral("status"), QStringLiteral("pending"));
+    QJsonArray payments = object.value(QStringLiteral("payments")).toArray();
+    if (paymentIndex < 0 || paymentIndex >= payments.size())
+        return tr("That payment no longer exists.");
+
+    const QJsonObject payment = payments.at(paymentIndex).toObject();
+    const double value = ledgerNumber(payment.value(QStringLiteral("amount")));
+    const bool received = payment.value(QStringLiteral("type")).toString() != QLatin1String("give");
+    const double total = ledgerNumber(object.value(QStringLiteral("amount")));
+    const double paid = ledgerNumber(object.value(QStringLiteral("amount_paid")));
+    // Undo the payment's own effect on the balance, then round away the dust
+    // that adding and subtracting decimals can leave behind.
+    double newPaid = received ? paid - value : paid + value;
+    newPaid = std::round(newPaid * 100.0) / 100.0;
+    const double balance = total - newPaid;
+    const bool settled = std::abs(balance) < 0.005;
+
+    payments.removeAt(paymentIndex);
+
+    const QJsonArray before = m_accounts;
+    object.insert(QStringLiteral("amount_paid"), newPaid);
+    object.insert(QStringLiteral("status"), settled ? QStringLiteral("paid")
+                                                    : QStringLiteral("pending"));
+    object.insert(QStringLiteral("payments"), payments);
     m_accounts.replace(index, object);
 
     QString saveError;
@@ -636,16 +657,9 @@ QString Ledger::revertAccount(const QString &id)
 
     refresh();
     emit dataEdited();
-    setNotice(tr("Record reverted to pending."), QStringLiteral("success"));
-    return {};
-}
-
-QString Ledger::setStatus(const QString &id, const QString &status)
-{
-    if (status != QLatin1String("pending") && status != QLatin1String("paid"))
-        return tr("Unknown status.");
-    if (status == QLatin1String("pending"))
-        return revertAccount(id);
+    setNotice(tr("Payment reverted. New balance %1%2.")
+                  .arg(currency(), amountToText(balance)),
+              QStringLiteral("success"));
     return {};
 }
 

@@ -119,7 +119,6 @@
   "Deleted %1.": "%1 हटाया गया।",
   "Payment logged. New balance %1%2.": "भुगतान दर्ज हुआ। नया शेष %1%2।",
   "Payment logged. Balance settled to zero.": "भुगतान दर्ज हुआ। शेष शून्य हो गया।",
-  "Record reverted to pending.": "रिकॉर्ड फिर लंबित हुआ।",
   "Undone.": "पूर्ववत किया गया।",
   "Redone.": "फिर किया गया।",
   "Reloaded from disk.": "डिस्क से फिर लोड किया गया।",
@@ -136,5 +135,12 @@
     "one": "देय %1 · %n दिन अतिदेय",
     "other": "देय %1 · %n दिन अतिदेय"
   },
-  "Space log · A add · E edit · D delete · M reminders · G sync · ? shortcuts": "Space भुगतान · A जोड़ें · E संपादित · D हटाएँ · M याददिहानी · G सिंक · ? शॉर्टकट"
+  "Payment reverted. New balance %1%2.": "भुगतान वापस लिया गया। नया शेष %1%2।",
+  "Revert this payment?": "यह भुगतान वापस लें?",
+  "Remove the payment of %1 dated %2 from the history? The balance and status are recalculated.": "इतिहास से %2 दिनांक का %1 का भुगतान हटाएँ? शेष और स्थिति फिर से गणना होंगे।",
+  "That payment no longer exists.": "वह भुगतान अब मौजूद नहीं है।",
+  "This account is settled. Revert a payment from its history to reopen it.": "यह खाता निपट चुका है। इसे फिर खोलने के लिए इसके इतिहास से कोई भुगतान वापस लें।",
+  "This record has no payments to revert.": "इस रिकॉर्ड में वापस लेने के लिए कोई भुगतान नहीं है।",
+  "Revert the latest payment": "नवीनतम भुगतान वापस लें",
+  "Space log · R revert · A add · E edit · D delete · M reminders · G sync · ? shortcuts": "Space भुगतान · R वापस · A जोड़ें · E संपादित · D हटाएँ · M याददिहानी · G सिंक · ? शॉर्टकट"
 }

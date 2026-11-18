@@ -15,6 +15,7 @@ Rectangle {
         ["A", qsTr("Add an account")],
         ["E", qsTr("Edit the selected account")],
         ["D", qsTr("Delete the selected account")],
+        ["R", qsTr("Revert the latest payment")],
         ["W", qsTr("WhatsApp reminder")],
         ["M", qsTr("Reminders")],
         ["S", qsTr("Sort order")],

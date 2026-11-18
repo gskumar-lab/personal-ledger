@@ -128,7 +128,57 @@ private slots:
         QCOMPARE(ledger.account(id).value("remaining").toDouble(), -100.0);
     }
 
-    void revertAndDelete()
+    void revertsOnePaymentAndReopensTheRecord()
+    {
+        QTemporaryDir dir;
+        Ledger ledger(dir.path());
+        QCOMPARE(ledger.addAccount("Asha", "100", "", ""), QString());
+        const QString id = ledger.selectedId();
+        QCOMPARE(ledger.logPayment(id, "accept", "40", "2026-11-01", "UPI"), QString());
+        QCOMPARE(ledger.logPayment(id, "accept", "60", "2026-11-02", "cash"), QString());
+        QCOMPARE(ledger.paidCount(), 1);
+
+        // Reverting the newer payment leaves the older one intact and puts
+        // the account back among the pending records.
+        QCOMPARE(ledger.revertPayment(id, 1), QString());
+        QVariantMap account = ledger.account(id);
+        QCOMPARE(account.value("amountPaid").toDouble(), 40.0);
+        QCOMPARE(account.value("remaining").toDouble(), 60.0);
+        QCOMPARE(account.value("status").toString(), QString("pending"));
+        QCOMPARE(account.value("payments").toList().size(), 1);
+        QCOMPARE(ledger.pendingCount(), 1);
+        QCOMPARE(ledger.paidCount(), 0);
+
+        QCOMPARE(ledger.revertPayment(id, 0), QString());
+        account = ledger.account(id);
+        QCOMPARE(account.value("amountPaid").toDouble(), 0.0);
+        QCOMPARE(account.value("remaining").toDouble(), 100.0);
+        QCOMPARE(account.value("payments").toList().size(), 0);
+
+        QVERIFY(!ledger.revertPayment(id, 0).isEmpty());
+        QCOMPARE(ledger.account(id).value("payments").toList().size(), 0);
+
+        QCOMPARE(ledger.deleteAccount(id), QString());
+        QCOMPARE(ledger.pendingCount() + ledger.paidCount(), 0);
+        QVERIFY(!ledger.hasSelection());
+    }
+
+    void revertsAGivenPayment()
+    {
+        QTemporaryDir dir;
+        Ledger ledger(dir.path());
+        QCOMPARE(ledger.addAccount("Landlord", "-1000", "", ""), QString());
+        const QString id = ledger.selectedId();
+        QCOMPARE(ledger.logPayment(id, "give", "400", "2026-11-01", "bank"), QString());
+        QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), -400.0);
+
+        QCOMPARE(ledger.revertPayment(id, 0), QString());
+        QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), 0.0);
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), -1000.0);
+        QCOMPARE(ledger.toPay(), 1000.0);
+    }
+
+    void settledRecordsAskForAPaymentRevert()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
@@ -137,13 +187,9 @@ private slots:
         QCOMPARE(ledger.logPayment(id, "accept", "100", "2026-11-01", ""), QString());
         QCOMPARE(ledger.paidCount(), 1);
 
-        QCOMPARE(ledger.revertAccount(id), QString());
-        QCOMPARE(ledger.account(id).value("status").toString(), QString("pending"));
-        QCOMPARE(ledger.pendingCount(), 1);
-
-        QCOMPARE(ledger.deleteAccount(id), QString());
-        QCOMPARE(ledger.pendingCount() + ledger.paidCount(), 0);
-        QVERIFY(!ledger.hasSelection());
+        const QString error = ledger.logPayment(id, "accept", "10", "2026-11-02", "");
+        QVERIFY(error.contains("Revert a payment"));
+        QCOMPARE(ledger.paidCount(), 1);
     }
 
     void undoAndRedo()

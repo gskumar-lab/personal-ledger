@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "format.js" as Fmt
 
 ApplicationWindow {
     id: win
@@ -24,6 +25,7 @@ ApplicationWindow {
     property bool helpVisible: false
     property string pendingAction
     property string pendingId
+    property int pendingPaymentIndex: -1
 
     readonly property bool dialogOpen: accountDialog.visible || paymentDialog.visible
                                        || confirmDialog.visible || exportDialog.visible
@@ -71,7 +73,8 @@ ApplicationWindow {
             return;
         }
         if (ledger.selected.paid)
-            askRevert(ledger.selected);
+            ledger.setNotice(qsTr("This account is settled. Revert a payment from its history to reopen it."),
+                             "info");
         else
             paySelected();
     }
@@ -84,11 +87,17 @@ ApplicationWindow {
                           qsTr("Delete"), true);
     }
 
-    function askRevert(account) {
-        pendingAction = "revert";
+    function askRevertPayment(account, paymentIndex) {
+        var payments = account.payments || [];
+        if (paymentIndex < 0 || paymentIndex >= payments.length)
+            return;
+        var payment = payments[paymentIndex];
+        pendingAction = "revertPayment";
         pendingId = account.id;
-        confirmDialog.ask(qsTr("Revert “%1”?").arg(account.name),
-                          qsTr("The record goes back to pending. Its payments and balance are kept."),
+        pendingPaymentIndex = paymentIndex;
+        confirmDialog.ask(qsTr("Revert this payment?"),
+                          qsTr("Remove the payment of %1 dated %2 from the history? The balance and status are recalculated.")
+                              .arg(Fmt.money(payment.amount, ledger.currency), payment.date),
                           qsTr("Revert"), false);
     }
 
@@ -97,9 +106,17 @@ ApplicationWindow {
             askDelete(ledger.selected);
     }
 
-    function revertSelected() {
-        if (ledger.hasSelection)
-            askRevert(ledger.selected);
+    // The history list is scrollable, so the keyboard shortcut acts on the
+    // newest payment and the row buttons cover the rest.
+    function revertLatestPayment() {
+        if (!ledger.hasSelection)
+            return;
+        var payments = ledger.selected.payments || [];
+        if (payments.length === 0) {
+            ledger.setNotice(qsTr("This record has no payments to revert."), "error");
+            return;
+        }
+        askRevertPayment(ledger.selected, payments.length - 1);
     }
 
     function remindSelected() {
@@ -169,6 +186,12 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: !win.typing
         onActivated: win.deleteSelected()
+    }
+    Shortcut {
+        sequence: "R"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing
+        onActivated: win.revertLatestPayment()
     }
     Shortcut {
         sequence: "W"
@@ -743,10 +766,10 @@ ApplicationWindow {
                         if (account.id)
                             win.askDelete(account);
                     }
-                    onRevertRequested: function(id) {
+                    onRevertPaymentRequested: function(id, paymentIndex) {
                         var account = ledger.account(id);
                         if (account.id)
-                            win.askRevert(account);
+                            win.askRevertPayment(account, paymentIndex);
                     }
                     onRemindRequested: function(id) {
                         var account = ledger.account(id);
@@ -783,7 +806,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: qsTr("Space log · A add · E edit · D delete · M reminders · G sync · ? shortcuts")
+                        text: qsTr("Space log · R revert · A add · E edit · D delete · M reminders · G sync · ? shortcuts")
                         color: theme.muted
                         font.pixelSize: 10
                         elide: Text.ElideRight
@@ -849,14 +872,20 @@ ApplicationWindow {
         onClosed: win.restoreFocus()
         onConfirmed: {
             var error = "";
-            if (win.pendingAction === "delete")
+            if (win.pendingAction === "delete") {
                 error = ledger.deleteAccount(win.pendingId);
-            else if (win.pendingAction === "revert")
-                error = ledger.revertAccount(win.pendingId);
+            } else if (win.pendingAction === "revertPayment") {
+                error = ledger.revertPayment(win.pendingId, win.pendingPaymentIndex);
+                if (error.length === 0 && ledger.filterMode === "paid") {
+                    ledger.filterMode = "pending";
+                    ledger.select(win.pendingId);
+                }
+            }
             if (error.length > 0)
                 ledger.setNotice(error, "error");
             win.pendingAction = "";
             win.pendingId = "";
+            win.pendingPaymentIndex = -1;
         }
     }
 
