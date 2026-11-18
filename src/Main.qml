@@ -96,9 +96,23 @@ ApplicationWindow {
         pendingId = account.id;
         pendingPaymentIndex = paymentIndex;
         confirmDialog.ask(qsTr("Revert this payment?"),
-                          qsTr("Remove the payment of %1 dated %2 from the history? The balance and status are recalculated.")
+                          qsTr("Undo the payment of %1 dated %2? The balance and status are recalculated.")
                               .arg(Fmt.money(payment.amount, ledger.currency), payment.date),
                           qsTr("Revert"), false);
+    }
+
+    function askDeletePayment(account, paymentIndex) {
+        var payments = account.payments || [];
+        if (paymentIndex < 0 || paymentIndex >= payments.length)
+            return;
+        var payment = payments[paymentIndex];
+        pendingAction = "deletePayment";
+        pendingId = account.id;
+        pendingPaymentIndex = paymentIndex;
+        confirmDialog.ask(qsTr("Delete this transaction?"),
+                          qsTr("Delete the payment of %1 dated %2? The balance and status are recalculated.")
+                              .arg(Fmt.money(payment.amount, ledger.currency), payment.date),
+                          qsTr("Delete"), true);
     }
 
     function deleteSelected() {
@@ -408,11 +422,14 @@ ApplicationWindow {
                                 height: 7
                                 radius: 3.5
                                 color: sync.syncing ? theme.yellow
-                                     : sync.hasRemote ? theme.green : theme.muted
+                                     : !sync.hasRemote ? theme.muted
+                                     : !ledger.autoSync ? theme.yellow : theme.green
                             }
                             Text {
                                 text: sync.syncing ? qsTr("Syncing…")
-                                     : sync.hasRemote ? qsTr("Cloud sync") : qsTr("No remote")
+                                     : !sync.hasRemote ? qsTr("No remote")
+                                     : !ledger.autoSync ? qsTr("Auto sync off")
+                                     : qsTr("Cloud sync")
                                 color: theme.muted
                                 font.pixelSize: 11
                             }
@@ -771,6 +788,11 @@ ApplicationWindow {
                         if (account.id)
                             win.askRevertPayment(account, paymentIndex);
                     }
+                    onDeletePaymentRequested: function(id, paymentIndex) {
+                        var account = ledger.account(id);
+                        if (account.id)
+                            win.askDeletePayment(account, paymentIndex);
+                    }
                     onRemindRequested: function(id) {
                         var account = ledger.account(id);
                         if (account.id)
@@ -876,6 +898,12 @@ ApplicationWindow {
                 error = ledger.deleteAccount(win.pendingId);
             } else if (win.pendingAction === "revertPayment") {
                 error = ledger.revertPayment(win.pendingId, win.pendingPaymentIndex);
+                if (error.length === 0 && ledger.filterMode === "paid") {
+                    ledger.filterMode = "pending";
+                    ledger.select(win.pendingId);
+                }
+            } else if (win.pendingAction === "deletePayment") {
+                error = ledger.deletePayment(win.pendingId, win.pendingPaymentIndex);
                 if (error.length === 0 && ledger.filterMode === "paid") {
                     ledger.filterMode = "pending";
                     ledger.select(win.pendingId);

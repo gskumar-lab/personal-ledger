@@ -163,6 +163,33 @@ private slots:
         QVERIFY(!ledger.hasSelection());
     }
 
+    void deletesOneTransaction()
+    {
+        QTemporaryDir dir;
+        Ledger ledger(dir.path());
+        QCOMPARE(ledger.addAccount("Asha", "100", "", ""), QString());
+        const QString id = ledger.selectedId();
+        QCOMPARE(ledger.logPayment(id, "accept", "30", "2026-11-01", "UPI"), QString());
+        QCOMPARE(ledger.logPayment(id, "accept", "70", "2026-11-02", "cash"), QString());
+        QCOMPARE(ledger.paidCount(), 1);
+
+        QCOMPARE(ledger.deletePayment(id, 1), QString());
+        QVariantMap account = ledger.account(id);
+        QCOMPARE(account.value("amountPaid").toDouble(), 30.0);
+        QCOMPARE(account.value("remaining").toDouble(), 70.0);
+        QCOMPARE(account.value("status").toString(), QString("pending"));
+        QCOMPARE(account.value("payments").toList().size(), 1);
+        QCOMPARE(ledger.paidCount(), 0);
+
+        QVERIFY(!ledger.deletePayment(id, 4).isEmpty());
+        QCOMPARE(ledger.account(id).value("payments").toList().size(), 1);
+
+        QCOMPARE(ledger.deletePayment(id, 0), QString());
+        QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), 0.0);
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 100.0);
+        QCOMPARE(ledger.account(id).value("payments").toList().size(), 0);
+    }
+
     void revertsAGivenPayment()
     {
         QTemporaryDir dir;

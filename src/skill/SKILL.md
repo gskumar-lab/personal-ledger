@@ -30,9 +30,10 @@ Info. Exit 0 on success, 1 on failure.
 ledger-app open
 ```
 
-The window is the place to add records, log payments, revert a payment from a
-record's history, delete, send WhatsApp reminders, and resolve Git conflicts.
-Those actions are deliberately not available through the command line.
+The window is the place to add records, log payments, revert or delete a
+payment from a record's history, delete records, send WhatsApp reminders, turn
+autosync on or off, and resolve Git conflicts. Those actions are deliberately
+not available through the command line.
 
 ## Rules the data follows
 
@@ -40,7 +41,7 @@ Those actions are deliberately not available through the command line.
 - `amount_paid` rises when money is received (`type: "accept"`) and falls when
   it is given (`type: "give"`). `remaining = amount - amount_paid`.
 - A pending record settles when the balance reaches zero.
-- Reverting a payment removes that entry from `payments`, undoes its effect on
-  `amount_paid`, and recalculates the record's status.
-- Every change is saved to `~/.fintui/data.json` and syncs to the Git remote
-  when one is configured.
+- Reverting or deleting a payment removes that entry from `payments`, undoes
+  its effect on `amount_paid`, and recalculates the record's status.
+- Every change is saved to `~/.fintui/data.json` and, when autosync is on and
+  a remote is configured, committed and pushed.

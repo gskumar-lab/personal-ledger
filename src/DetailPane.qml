@@ -14,6 +14,7 @@ Rectangle {
     signal editRequested(string id)
     signal deleteRequested(string id)
     signal revertPaymentRequested(string id, int paymentIndex)
+    signal deletePaymentRequested(string id, int paymentIndex)
     signal remindRequested(string id)
 
     color: theme.darkerBackground
@@ -259,6 +260,15 @@ Rectangle {
                                 rightPadding: 6
                                 font.pixelSize: 11
                                 onClicked: pane.revertPaymentRequested(pane.account.id, index)
+                            }
+                            FlatButton {
+                                text: qsTr("Delete")
+                                danger: true
+                                implicitHeight: 24
+                                leftPadding: 6
+                                rightPadding: 6
+                                font.pixelSize: 11
+                                onClicked: pane.deletePaymentRequested(pane.account.id, index)
                             }
                         }
                         Text {

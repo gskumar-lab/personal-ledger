@@ -62,6 +62,49 @@ Dialog {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: autoSyncRow.implicitHeight + 20
+            radius: Math.min(4, theme.radius)
+            color: theme.darkerBackground
+            border.width: 1
+            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                  theme.foreground.b, 0.10)
+
+            RowLayout {
+                id: autoSyncRow
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 8
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        text: qsTr("Sync automatically")
+                        color: theme.foreground
+                        font.pixelSize: 13
+                        font.bold: true
+                    }
+                    Text {
+                        text: qsTr("Commit and push after every change. Conflicts still open here.")
+                        color: theme.muted
+                        font.pixelSize: 11
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Switch {
+                    id: autoSyncSwitch
+                    objectName: "autoSyncSwitch"
+                    checked: ledger.autoSync
+                    onToggled: ledger.autoSync = checked
+                }
+            }
+        }
+
         GridLayout {
             Layout.fillWidth: true
             columns: 2

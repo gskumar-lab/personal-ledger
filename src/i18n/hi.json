@@ -137,10 +137,16 @@
   },
   "Payment reverted. New balance %1%2.": "भुगतान वापस लिया गया। नया शेष %1%2।",
   "Revert this payment?": "यह भुगतान वापस लें?",
-  "Remove the payment of %1 dated %2 from the history? The balance and status are recalculated.": "इतिहास से %2 दिनांक का %1 का भुगतान हटाएँ? शेष और स्थिति फिर से गणना होंगे।",
   "That payment no longer exists.": "वह भुगतान अब मौजूद नहीं है।",
   "This account is settled. Revert a payment from its history to reopen it.": "यह खाता निपट चुका है। इसे फिर खोलने के लिए इसके इतिहास से कोई भुगतान वापस लें।",
   "This record has no payments to revert.": "इस रिकॉर्ड में वापस लेने के लिए कोई भुगतान नहीं है।",
   "Revert the latest payment": "नवीनतम भुगतान वापस लें",
-  "Space log · R revert · A add · E edit · D delete · M reminders · G sync · ? shortcuts": "Space भुगतान · R वापस · A जोड़ें · E संपादित · D हटाएँ · M याददिहानी · G सिंक · ? शॉर्टकट"
+  "Space log · R revert · A add · E edit · D delete · M reminders · G sync · ? shortcuts": "Space भुगतान · R वापस · A जोड़ें · E संपादित · D हटाएँ · M याददिहानी · G सिंक · ? शॉर्टकट",
+  "Undo the payment of %1 dated %2? The balance and status are recalculated.": "%2 दिनांक का %1 का भुगतान पूर्ववत करें? शेष और स्थिति फिर से गणना होंगे।",
+  "Delete this transaction?": "यह लेन-देन हटाएँ?",
+  "Transaction deleted. New balance %1%2.": "लेन-देन हटाया गया। नया शेष %1%2।",
+  "Sync automatically": "स्वतः सिंक करें",
+  "Commit and push after every change. Conflicts still open here.": "हर बदलाव के बाद कमिट और पुश करें। विरोध अभी भी यहाँ खुलते हैं।",
+  "Auto sync off": "स्वतः सिंक बंद",
+  "Delete the payment of %1 dated %2? The balance and status are recalculated.": "%2 दिनांक का %1 का भुगतान हटाएँ? शेष और स्थिति फिर से गणना होंगे।"
 }

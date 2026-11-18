@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -24,6 +25,10 @@ Ledger::Ledger(const QString &dataDirectory, QObject *parent)
       m_model(new AccountsModel(this))
 {
     m_file = QDir(m_directory).filePath(QStringLiteral("data.json"));
+
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                       QStringLiteral("ledger-app"), QStringLiteral("ledger-app"));
+    m_autoSync = settings.value(QStringLiteral("sync/automatic"), true).toBool();
 
     m_watchDebounce.setSingleShot(true);
     m_watchDebounce.setInterval(150);
@@ -385,6 +390,9 @@ void Ledger::setAutoSync(bool enabled)
     if (enabled == m_autoSync)
         return;
     m_autoSync = enabled;
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                       QStringLiteral("ledger-app"), QStringLiteral("ledger-app"));
+    settings.setValue(QStringLiteral("sync/automatic"), enabled);
     emit autoSyncChanged();
 }
 
@@ -611,6 +619,18 @@ QString Ledger::logPayment(const QString &id, const QString &type, const QString
 
 QString Ledger::revertPayment(const QString &id, int paymentIndex)
 {
+    return removePayment(id, paymentIndex, tr("Payment reverted. New balance %1%2."));
+}
+
+QString Ledger::deletePayment(const QString &id, int paymentIndex)
+{
+    return removePayment(id, paymentIndex, tr("Transaction deleted. New balance %1%2."));
+}
+
+// Reverting and deleting a payment both take its money back out of the
+// balance; only the wording of the confirmation and the notice differ.
+QString Ledger::removePayment(const QString &id, int paymentIndex, const QString &doneMessage)
+{
     if (m_dataError)
         return tr("The data file could not be read. Fix it before making changes.");
 
@@ -657,9 +677,7 @@ QString Ledger::revertPayment(const QString &id, int paymentIndex)
 
     refresh();
     emit dataEdited();
-    setNotice(tr("Payment reverted. New balance %1%2.")
-                  .arg(currency(), amountToText(balance)),
-              QStringLiteral("success"));
+    setNotice(doneMessage.arg(currency(), amountToText(balance)), QStringLiteral("success"));
     return {};
 }
 

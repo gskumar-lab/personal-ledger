@@ -11,13 +11,16 @@ data.
 
 - Pending and settled accounts, with the balance, notes, and payment history
   for the selected record.
-- Add, edit, and delete records, and revert individual payments from a record's history.
+- Add, edit, and delete records.
+- Revert or delete individual payments from a record's history, each behind a
+  confirmation step.
 - Log money received or given; a balance that reaches zero settles the record
   exactly like the TUI.
 - Totals for money to receive and money to pay.
 - Reminders for overdue records and records due within seven days.
 - A WhatsApp reminder with the same message the TUI sends.
-- Git sync after every change, plus a manual sync with conflict resolution.
+- Git sync after every change, with an autosync toggle in the Git panel, plus
+  manual sync and conflict resolution.
 - CSV export with the TUI's columns.
 - Undo and redo, live search, and sorting by due date, remaining balance,
   name, or newest.
@@ -31,7 +34,7 @@ data.
 | `A` | Add an account |
 | `E` | Edit the selected account |
 | `D` | Delete the selected account |
-| `R` | Revert the latest payment (each history row has its own button) |
+| `R` | Revert the latest payment (history rows also have Revert and Delete) |
 | `W` | WhatsApp reminder |
 | `M` | Reminders |
 | `S` | Sort order |
@@ -84,3 +87,6 @@ comment too.
 `~/.fintui/data.json`, created on first run, with a Git repository beside it
 for sync. The app never keeps a second copy: the file is the source of truth,
 and external edits are picked up while the window is open.
+
+The autosync preference is the only setting kept outside the data file, in
+`~/.config/ledger-app/ledger-app.ini` (or `$XDG_CONFIG_HOME`).
