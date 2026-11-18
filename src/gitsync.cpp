@@ -235,6 +235,7 @@ void GitSync::pull()
     // into a rebase, where --ours means the remote side and the abort command
     // differs; the conflict UI is written for merges.
     exec({QStringLiteral("-c"), QStringLiteral("pull.rebase=false"),
+          QStringLiteral("-c"), QStringLiteral("pull.ff=true"),
           QStringLiteral("-c"), QStringLiteral("core.editor=true"), QStringLiteral("pull"),
           QStringLiteral("origin"), m_branch, QStringLiteral("--no-rebase"),
           QStringLiteral("--no-edit")},
