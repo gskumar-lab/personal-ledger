@@ -571,7 +571,7 @@ QString Ledger::logPayment(const QString &id, const QString &type, const QString
     QJsonObject object = m_accounts.at(index).toObject();
     const QString status = object.value(QStringLiteral("status")).toString();
     if (status == QLatin1String("paid"))
-        return tr("This account is settled. Revert a payment from its history to reopen it.");
+        return tr("This account is settled. Remove a payment from its history to reopen it.");
 
     const double total = ledgerNumber(object.value(QStringLiteral("amount")));
     const double paid = ledgerNumber(object.value(QStringLiteral("amount_paid")));
@@ -617,19 +617,9 @@ QString Ledger::logPayment(const QString &id, const QString &type, const QString
     return {};
 }
 
-QString Ledger::revertPayment(const QString &id, int paymentIndex)
-{
-    return removePayment(id, paymentIndex, tr("Payment reverted. New balance %1%2."));
-}
-
-QString Ledger::deletePayment(const QString &id, int paymentIndex)
-{
-    return removePayment(id, paymentIndex, tr("Transaction deleted. New balance %1%2."));
-}
-
-// Reverting and deleting a payment both take its money back out of the
-// balance; only the wording of the confirmation and the notice differ.
-QString Ledger::removePayment(const QString &id, int paymentIndex, const QString &doneMessage)
+// Removing a payment takes its money back out of the balance and lets the
+// record reopen if it is no longer settled.
+QString Ledger::removePayment(const QString &id, int paymentIndex)
 {
     if (m_dataError)
         return tr("The data file could not be read. Fix it before making changes.");
@@ -677,7 +667,8 @@ QString Ledger::removePayment(const QString &id, int paymentIndex, const QString
 
     refresh();
     emit dataEdited();
-    setNotice(doneMessage.arg(currency(), amountToText(balance)), QStringLiteral("success"));
+    setNotice(tr("Payment removed. New balance %1%2.").arg(currency(), amountToText(balance)),
+              QStringLiteral("success"));
     return {};
 }
 

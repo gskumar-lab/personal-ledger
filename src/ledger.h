@@ -86,8 +86,7 @@ public:
     Q_INVOKABLE QString deleteAccount(const QString &id);
     Q_INVOKABLE QString logPayment(const QString &id, const QString &type, const QString &amount,
                                    const QString &date, const QString &desc);
-    Q_INVOKABLE QString revertPayment(const QString &id, int paymentIndex);
-    Q_INVOKABLE QString deletePayment(const QString &id, int paymentIndex);
+    Q_INVOKABLE QString removePayment(const QString &id, int paymentIndex);
 
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE void selectRelative(int delta);

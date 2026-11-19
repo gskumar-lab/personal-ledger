@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import "Style.js" as Style
 
 // Multi-line notes, with the same frame as Field.
 TextArea {
@@ -9,7 +10,7 @@ TextArea {
     placeholderTextColor: theme.muted
     selectionColor: theme.accent
     selectedTextColor: theme.accentForeground
-    font.pixelSize: 14
+    font.pixelSize: Style.fs(15)
     wrapMode: TextArea.Wrap
     padding: 10
     selectByMouse: true

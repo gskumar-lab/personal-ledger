@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "Style.js" as Style
 
 // The one filled button in a dialog or pane.
 Button {
@@ -7,10 +8,10 @@ Button {
 
     property bool danger: false
 
-    implicitHeight: 36
+    implicitHeight: Style.dp(36)
     leftPadding: 18
     rightPadding: 18
-    font.pixelSize: 13
+    font.pixelSize: Style.fs(14)
     font.bold: true
 
     contentItem: Text {

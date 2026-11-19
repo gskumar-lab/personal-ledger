@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -11,6 +12,7 @@
 #include "accountsmodel.h"
 #include "gitsync.h"
 #include "ledger.h"
+#include "settings.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -26,6 +28,29 @@ private slots:
         QCOMPARE(ledger.toReceive(), 0.0);
         QVERIFY(QFile::exists(ledger.dataFile()));
         QCOMPARE(readJson(ledger.dataFile()).value("accounts").toArray().size(), 0);
+    }
+
+    void textSizeStepsAndPersists()
+    {
+        Settings settings;
+        QCOMPARE(settings.textSize(), 100);
+        QCOMPARE(settings.textSizes().size(), 5);
+        QCOMPARE(settings.textScale(), 1.0);
+        settings.increaseTextSize();
+        QCOMPARE(settings.textSize(), 115);
+        settings.setTextSize(500);
+        QCOMPARE(settings.textSize(), 150);
+        settings.increaseTextSize();
+        QCOMPARE(settings.textSize(), 150);
+        settings.decreaseTextSize();
+        QCOMPARE(settings.textSize(), 130);
+        settings.resetTextSize();
+        QCOMPARE(settings.textSize(), 100);
+        settings.setTextSize(85);
+        QCOMPARE(settings.textSize(), 85);
+
+        Settings reloaded;
+        QCOMPARE(reloaded.textSize(), 85);
     }
 
     void migratesLegacyAccounts()
@@ -128,7 +153,7 @@ private slots:
         QCOMPARE(ledger.account(id).value("remaining").toDouble(), -100.0);
     }
 
-    void revertsOnePaymentAndReopensTheRecord()
+    void removesOnePaymentAndReopensTheRecord()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
@@ -138,9 +163,9 @@ private slots:
         QCOMPARE(ledger.logPayment(id, "accept", "60", "2026-11-02", "cash"), QString());
         QCOMPARE(ledger.paidCount(), 1);
 
-        // Reverting the newer payment leaves the older one intact and puts
+        // Removing the newer payment leaves the older one intact and puts
         // the account back among the pending records.
-        QCOMPARE(ledger.revertPayment(id, 1), QString());
+        QCOMPARE(ledger.removePayment(id, 1), QString());
         QVariantMap account = ledger.account(id);
         QCOMPARE(account.value("amountPaid").toDouble(), 40.0);
         QCOMPARE(account.value("remaining").toDouble(), 60.0);
@@ -149,13 +174,16 @@ private slots:
         QCOMPARE(ledger.pendingCount(), 1);
         QCOMPARE(ledger.paidCount(), 0);
 
-        QCOMPARE(ledger.revertPayment(id, 0), QString());
+        QVERIFY(!ledger.removePayment(id, 4).isEmpty());
+        QCOMPARE(ledger.account(id).value("payments").toList().size(), 1);
+
+        QCOMPARE(ledger.removePayment(id, 0), QString());
         account = ledger.account(id);
         QCOMPARE(account.value("amountPaid").toDouble(), 0.0);
         QCOMPARE(account.value("remaining").toDouble(), 100.0);
         QCOMPARE(account.value("payments").toList().size(), 0);
 
-        QVERIFY(!ledger.revertPayment(id, 0).isEmpty());
+        QVERIFY(!ledger.removePayment(id, 0).isEmpty());
         QCOMPARE(ledger.account(id).value("payments").toList().size(), 0);
 
         QCOMPARE(ledger.deleteAccount(id), QString());
@@ -163,34 +191,7 @@ private slots:
         QVERIFY(!ledger.hasSelection());
     }
 
-    void deletesOneTransaction()
-    {
-        QTemporaryDir dir;
-        Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha", "100", "", ""), QString());
-        const QString id = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(id, "accept", "30", "2026-11-01", "UPI"), QString());
-        QCOMPARE(ledger.logPayment(id, "accept", "70", "2026-11-02", "cash"), QString());
-        QCOMPARE(ledger.paidCount(), 1);
-
-        QCOMPARE(ledger.deletePayment(id, 1), QString());
-        QVariantMap account = ledger.account(id);
-        QCOMPARE(account.value("amountPaid").toDouble(), 30.0);
-        QCOMPARE(account.value("remaining").toDouble(), 70.0);
-        QCOMPARE(account.value("status").toString(), QString("pending"));
-        QCOMPARE(account.value("payments").toList().size(), 1);
-        QCOMPARE(ledger.paidCount(), 0);
-
-        QVERIFY(!ledger.deletePayment(id, 4).isEmpty());
-        QCOMPARE(ledger.account(id).value("payments").toList().size(), 1);
-
-        QCOMPARE(ledger.deletePayment(id, 0), QString());
-        QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), 0.0);
-        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 100.0);
-        QCOMPARE(ledger.account(id).value("payments").toList().size(), 0);
-    }
-
-    void revertsAGivenPayment()
+    void removesAGivenPayment()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
@@ -199,13 +200,13 @@ private slots:
         QCOMPARE(ledger.logPayment(id, "give", "400", "2026-11-01", "bank"), QString());
         QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), -400.0);
 
-        QCOMPARE(ledger.revertPayment(id, 0), QString());
+        QCOMPARE(ledger.removePayment(id, 0), QString());
         QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), 0.0);
         QCOMPARE(ledger.account(id).value("remaining").toDouble(), -1000.0);
         QCOMPARE(ledger.toPay(), 1000.0);
     }
 
-    void settledRecordsAskForAPaymentRevert()
+    void settledRecordsAskForAPaymentRemoval()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
@@ -215,7 +216,7 @@ private slots:
         QCOMPARE(ledger.paidCount(), 1);
 
         const QString error = ledger.logPayment(id, "accept", "10", "2026-11-02", "");
-        QVERIFY(error.contains("Revert a payment"));
+        QVERIFY(error.contains("Remove a payment"));
         QCOMPARE(ledger.paidCount(), 1);
     }
 
@@ -548,5 +549,17 @@ private:
     }
 };
 
-QTEST_MAIN(LedgerAppTests)
+// Keep the suite away from the user's real ledger-app.ini. QSettings remembers
+// the config location after its first use, so this has to run before any
+// Ledger or Settings object is constructed.
+int main(int argc, char *argv[])
+{
+    QTemporaryDir config;
+    qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+
+    QGuiApplication app(argc, argv);
+    LedgerAppTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
+
 #include "ledger-app_tests.moc"

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // Drafts the same reminder message the TUI sends, opens wa.me in the browser,
 // and keeps the number editable in case the notes hold none.
@@ -13,8 +14,8 @@ Dialog {
     property string message
     property string errorText
 
-    width: 560
-    padding: 24
+    width: Math.min(Style.dp(560), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -51,21 +52,25 @@ Dialog {
         Text {
             text: qsTr("WhatsApp reminder")
             color: theme.foreground
-            font.pixelSize: 20
+            font.pixelSize: Style.fs(20)
             font.bold: true
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
         }
 
         Text {
             text: qsTr("Send to %1").arg(dialog.accountName)
             color: theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
+            elide: Text.ElideRight
+            Layout.fillWidth: true
         }
 
         Text {
             visible: dialog.accountInfo.length > 0
             text: dialog.accountInfo
             color: theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
@@ -78,7 +83,7 @@ Dialog {
             Text {
                 text: qsTr("PHONE NUMBER")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
@@ -92,7 +97,7 @@ Dialog {
             Text {
                 text: qsTr("Country code first, digits only.")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
             }
         }
 
@@ -102,13 +107,13 @@ Dialog {
             Text {
                 text: qsTr("MESSAGE")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 116
+                Layout.preferredHeight: Style.dp(116)
                 radius: Math.min(4, theme.radius)
                 color: Qt.rgba(1, 1, 1, 0.04)
                 border.width: 1
@@ -122,7 +127,7 @@ Dialog {
                         width: phoneField.width - 20
                         text: dialog.message
                         color: theme.foreground
-                        font.pixelSize: 12
+                        font.pixelSize: Style.fs(13)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -133,7 +138,7 @@ Dialog {
             visible: dialog.errorText.length > 0
             text: dialog.errorText
             color: theme.red
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

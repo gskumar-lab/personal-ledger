@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // Export asks the portal for a location, but keeps a plain path field so the
 // CSV can still be written when no portal is running.
@@ -9,8 +10,8 @@ Dialog {
 
     property string errorText
 
-    width: 560
-    padding: 24
+    width: Math.min(Style.dp(560), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -52,14 +53,16 @@ Dialog {
         Text {
             text: qsTr("Export to CSV")
             color: theme.foreground
-            font.pixelSize: 20
+            font.pixelSize: Style.fs(20)
             font.bold: true
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
         }
 
         Text {
             text: qsTr("One row per record, with its payments summarized in the totals.")
             color: theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
@@ -70,7 +73,7 @@ Dialog {
             Text {
                 text: qsTr("FILE")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
@@ -94,7 +97,7 @@ Dialog {
             visible: dialog.errorText.length > 0
             text: dialog.errorText
             color: theme.red
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // Every shortcut in one place. Keys are never translated; their labels are.
 Rectangle {
@@ -15,12 +16,14 @@ Rectangle {
         ["A", qsTr("Add an account")],
         ["E", qsTr("Edit the selected account")],
         ["D", qsTr("Delete the selected account")],
-        ["R", qsTr("Revert the latest payment")],
+        ["R", qsTr("Remove the latest payment")],
         ["W", qsTr("WhatsApp reminder")],
         ["M", qsTr("Reminders")],
         ["S", qsTr("Sort order")],
         ["/", qsTr("Search")],
         ["1 2 3", qsTr("Pending, settled, all")],
+        ["Ctrl + / Ctrl −", qsTr("Change text size")],
+        ["Ctrl 0", qsTr("Reset text size")],
         ["G", qsTr("Git sync")],
         ["X", qsTr("Export CSV")],
         ["Ctrl+Z", qsTr("Undo")],
@@ -38,7 +41,7 @@ Rectangle {
 
     Rectangle {
         id: panel
-        width: Math.min(900, overlay.width - 80)
+        width: Math.min(Style.dp(900), overlay.width - 80)
         anchors.centerIn: parent
         implicitHeight: layout.implicitHeight + 48
         color: theme.panel
@@ -51,7 +54,7 @@ Rectangle {
         ColumnLayout {
             id: layout
             anchors.fill: parent
-            anchors.margins: 24
+            anchors.margins: Style.dp(24)
             spacing: 18
 
             RowLayout {
@@ -59,20 +62,21 @@ Rectangle {
                 Text {
                     text: qsTr("Keyboard shortcuts")
                     color: theme.foreground
-                    font.pixelSize: 22
+                    font.pixelSize: Style.fs(22)
                     font.bold: true
+                    wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
                 Text {
                     text: qsTr("Press ? or Esc to close")
                     color: theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Style.fs(13)
                 }
             }
 
             GridLayout {
                 Layout.fillWidth: true
-                columns: 3
+                columns: overlay.width / settings.textScale >= 1000 ? 3 : 2
                 columnSpacing: 30
                 rowSpacing: 11
 
@@ -82,7 +86,7 @@ Rectangle {
                         spacing: 10
                         Rectangle {
                             implicitWidth: Math.max(52, keyText.implicitWidth + 16)
-                            implicitHeight: 24
+                            implicitHeight: Style.dp(24)
                             radius: Math.min(4, theme.radius)
                             color: Qt.rgba(theme.foreground.r, theme.foreground.g,
                                            theme.foreground.b, 0.07)
@@ -94,7 +98,7 @@ Rectangle {
                                 anchors.centerIn: parent
                                 text: modelData[0]
                                 color: theme.accent
-                                font.pixelSize: 11
+                                font.pixelSize: Style.fs(12)
                                 font.bold: true
                                 font.family: "monospace"
                             }
@@ -102,7 +106,7 @@ Rectangle {
                         Text {
                             text: modelData[1]
                             color: theme.foreground
-                            font.pixelSize: 12
+                            font.pixelSize: Style.fs(13)
                         }
                     }
                 }
@@ -118,7 +122,7 @@ Rectangle {
                 text: qsTr("The ledger lives in %1 · every change is saved immediately and synced when a remote is set.")
                           .arg(ledger.dataFile)
                 color: theme.muted
-                font.pixelSize: 11
+                font.pixelSize: Style.fs(12)
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }

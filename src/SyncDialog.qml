@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // The TUI's interactive git sync: commit, pull, resolve a data.json conflict
 // by choosing a side, then push. Auto-sync runs the same steps silently after
@@ -8,8 +9,8 @@ import QtQuick.Layouts
 Dialog {
     id: dialog
 
-    width: 660
-    padding: 24
+    width: Math.min(Style.dp(660), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -41,8 +42,9 @@ Dialog {
             Text {
                 text: qsTr("Git sync")
                 color: theme.foreground
-                font.pixelSize: 20
+                font.pixelSize: Style.fs(20)
                 font.bold: true
+                wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
             Rectangle {
@@ -56,7 +58,7 @@ Dialog {
                      : sync.statusText.length > 0 ? sync.statusText
                      : qsTr("Idle")
                 color: theme.muted
-                font.pixelSize: 12
+                font.pixelSize: Style.fs(13)
                 elide: Text.ElideRight
                 Layout.maximumWidth: 260
             }
@@ -84,13 +86,13 @@ Dialog {
                     Text {
                         text: qsTr("Sync automatically")
                         color: theme.foreground
-                        font.pixelSize: 13
+                        font.pixelSize: Style.fs(14)
                         font.bold: true
                     }
                     Text {
                         text: qsTr("Commit and push after every change. Conflicts still open here.")
                         color: theme.muted
-                        font.pixelSize: 11
+                        font.pixelSize: Style.fs(12)
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
@@ -114,14 +116,14 @@ Dialog {
             Text {
                 text: qsTr("FOLDER")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
             Text {
                 text: ledger.dataDirectory
                 color: theme.foreground
-                font.pixelSize: 12
+                font.pixelSize: Style.fs(13)
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
             }
@@ -129,27 +131,27 @@ Dialog {
             Text {
                 text: qsTr("BRANCH")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
             Text {
                 text: sync.branch
                 color: theme.foreground
-                font.pixelSize: 12
+                font.pixelSize: Style.fs(13)
             }
 
             Text {
                 text: qsTr("REMOTE")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
             Text {
                 text: sync.hasRemote ? sync.remoteUrl : qsTr("Not configured")
                 color: sync.hasRemote ? theme.foreground : theme.yellow
-                font.pixelSize: 12
+                font.pixelSize: Style.fs(13)
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
             }
@@ -176,7 +178,7 @@ Dialog {
             Text {
                 text: qsTr("COMMIT MESSAGE")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
@@ -205,13 +207,13 @@ Dialog {
                 Text {
                     text: qsTr("Merge conflict in data.json")
                     color: theme.red
-                    font.pixelSize: 13
+                    font.pixelSize: Style.fs(14)
                     font.bold: true
                 }
                 Text {
                     text: qsTr("Choose the data to keep. The other side is replaced, so export a copy first if it matters.")
                     color: theme.foreground
-                    font.pixelSize: 12
+                    font.pixelSize: Style.fs(13)
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -241,13 +243,13 @@ Dialog {
             Text {
                 text: qsTr("SYNC LOG")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 150
+                Layout.preferredHeight: Style.dp(150)
                 radius: Math.min(4, theme.radius)
                 color: theme.darkerBackground
                 border.width: 1
@@ -268,7 +270,7 @@ Dialog {
                         width: logFlick.width
                         text: sync.logText.length > 0 ? sync.logText : qsTr("Nothing to show yet.")
                         color: theme.muted
-                        font.pixelSize: 11
+                        font.pixelSize: Style.fs(12)
                         font.family: "monospace"
                         wrapMode: Text.Wrap
                     }

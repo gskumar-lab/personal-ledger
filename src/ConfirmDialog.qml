@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
-// Shared confirmation step for deleting and reverting, so a click or a key
+// Shared confirmation step for deleting and removing, so a click or a key
 // never destroys a record on its own.
 Dialog {
     id: dialog
@@ -14,8 +15,8 @@ Dialog {
 
     signal confirmed()
 
-    width: 460
-    padding: 24
+    width: Math.min(Style.dp(460), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -50,7 +51,7 @@ Dialog {
         Text {
             text: dialog.heading
             color: dialog.danger ? theme.red : theme.foreground
-            font.pixelSize: 19
+            font.pixelSize: Style.fs(19)
             font.bold: true
             wrapMode: Text.Wrap
             Layout.fillWidth: true
@@ -60,7 +61,7 @@ Dialog {
             text: dialog.message
             color: theme.foreground
             opacity: 0.85
-            font.pixelSize: 13
+            font.pixelSize: Style.fs(14)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

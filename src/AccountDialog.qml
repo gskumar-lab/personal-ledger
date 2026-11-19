@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // Add or edit a record. The backend validates, and its error comes back into
 // this dialog so the typed values are never lost.
@@ -13,8 +14,8 @@ Dialog {
 
     signal submitted(string name, string amount, string dueDate, string info)
 
-    width: 568
-    padding: 24
+    width: Math.min(Style.dp(568), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -65,8 +66,10 @@ Dialog {
         Text {
             text: dialog.mode === "edit" ? qsTr("Edit account") : qsTr("New account")
             color: theme.foreground
-            font.pixelSize: 20
+            font.pixelSize: Style.fs(20)
             font.bold: true
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
         }
 
         ColumnLayout {
@@ -75,7 +78,7 @@ Dialog {
             Text {
                 text: qsTr("NAME")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
@@ -97,7 +100,7 @@ Dialog {
                 Text {
                     text: qsTr("AMOUNT (%1)").arg(ledger.currency)
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -111,7 +114,7 @@ Dialog {
                 Text {
                     text: qsTr("Positive: they owe you · Negative: you owe them")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -123,7 +126,7 @@ Dialog {
                 Text {
                     text: qsTr("DUE DATE")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -136,7 +139,7 @@ Dialog {
                 Text {
                     text: qsTr("Optional; reminders use this date.")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -149,14 +152,14 @@ Dialog {
             Text {
                 text: qsTr("NOTES")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
             NotesField {
                 id: notesField
                 Layout.fillWidth: true
-                Layout.preferredHeight: 104
+                Layout.preferredHeight: Style.dp(104)
                 placeholderText: qsTr("Phone number, what it was for, anything to remember")
             }
         }
@@ -165,7 +168,7 @@ Dialog {
             visible: dialog.errorText.length > 0
             text: dialog.errorText
             color: theme.red
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

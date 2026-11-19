@@ -12,8 +12,8 @@ data.
 - Pending and settled accounts, with the balance, notes, and payment history
   for the selected record.
 - Add, edit, and delete records.
-- Revert or delete individual payments from a record's history, each behind a
-  confirmation step.
+- Remove individual payments from a record's history, behind a confirmation
+  step.
 - Log money received or given; a balance that reaches zero settles the record
   exactly like the TUI.
 - Totals for money to receive and money to pay.
@@ -24,6 +24,8 @@ data.
 - CSV export with the TUI's columns.
 - Undo and redo, live search, and sorting by due date, remaining balance,
   name, or newest.
+- Five text sizes, adjustable with `Ctrl +`, `Ctrl −`, and `Ctrl 0`, or from
+  the `Aa` menu beside Sort; the choice is remembered between launches.
 
 ## Shortcuts
 
@@ -34,7 +36,7 @@ data.
 | `A` | Add an account |
 | `E` | Edit the selected account |
 | `D` | Delete the selected account |
-| `R` | Revert the latest payment (history rows also have Revert and Delete) |
+| `R` | Remove the latest payment (history rows also have Remove) |
 | `W` | WhatsApp reminder |
 | `M` | Reminders |
 | `S` | Sort order |
@@ -44,6 +46,8 @@ data.
 | `X` | Export CSV |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |
+| `Ctrl +` / `Ctrl −` | Larger or smaller text |
+| `Ctrl 0` | Reset text size |
 | `F5` | Reload the data file |
 | `?` | All shortcuts |
 | `Q` | Quit |
@@ -88,5 +92,6 @@ comment too.
 for sync. The app never keeps a second copy: the file is the source of truth,
 and external edits are picked up while the window is open.
 
-The autosync preference is the only setting kept outside the data file, in
-`~/.config/ledger-app/ledger-app.ini` (or `$XDG_CONFIG_HOME`).
+The autosync preference and text size are the only settings kept outside the
+data file, in `~/.config/ledger-app/ledger-app.ini` (or `$XDG_CONFIG_HOME`).
+The text size lives under `ui/textSize`.

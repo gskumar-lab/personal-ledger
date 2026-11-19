@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "format.js" as Fmt
+import "Style.js" as Style
 
 // Logs money received or given. The preview shows the balance the account
 // will have, and the backend settles the account when it reaches zero.
@@ -17,8 +18,8 @@ Dialog {
 
     signal submitted(string id, string type, string amount, string date, string description)
 
-    width: 540
-    padding: 24
+    width: Math.min(Style.dp(540), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -71,14 +72,15 @@ Dialog {
             Text {
                 text: qsTr("Log a payment")
                 color: theme.foreground
-                font.pixelSize: 20
+                font.pixelSize: Style.fs(20)
                 font.bold: true
+                wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
             Money {
                 amount: dialog.total - dialog.amountPaid
                 signed: true
-                font.pixelSize: 15
+                font.pixelSize: Style.fs(16)
             }
         }
 
@@ -87,7 +89,7 @@ Dialog {
                       .arg(dialog.accountName)
                       .arg(Fmt.money(dialog.total - dialog.amountPaid, ledger.currency))
             color: theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
@@ -117,7 +119,7 @@ Dialog {
                 Text {
                     text: qsTr("AMOUNT (%1)").arg(ledger.currency)
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -136,7 +138,7 @@ Dialog {
                 Text {
                     text: qsTr("DATE")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -155,7 +157,7 @@ Dialog {
             Text {
                 text: qsTr("DESCRIPTION")
                 color: theme.muted
-                font.pixelSize: 10
+                font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
@@ -169,7 +171,7 @@ Dialog {
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 38
+            implicitHeight: Style.dp(38)
             radius: Math.min(4, theme.radius)
             color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
             RowLayout {
@@ -179,7 +181,7 @@ Dialog {
                 Text {
                     text: qsTr("BALANCE AFTER")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -187,7 +189,7 @@ Dialog {
                 Money {
                     amount: dialog.projectedBalance()
                     signed: true
-                    font.pixelSize: 15
+                    font.pixelSize: Style.fs(16)
                     font.bold: true
                 }
             }
@@ -197,7 +199,7 @@ Dialog {
             visible: dialog.errorText.length > 0
             text: dialog.errorText
             color: theme.red
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

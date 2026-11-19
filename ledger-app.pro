@@ -12,6 +12,7 @@ HEADERS += \
     src/gitsync.h \
     src/ledger.h \
     src/portalfilepicker.h \
+    src/settings.h \
     src/theme.h \
     src/translator.h
 
@@ -22,6 +23,7 @@ SOURCES += \
     src/gitsync.cpp \
     src/ledger.cpp \
     src/portalfilepicker.cpp \
+    src/settings.cpp \
     src/theme.cpp \
     src/translator.cpp
 

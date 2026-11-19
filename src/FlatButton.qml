@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "Style.js" as Style
 
 // Quiet button for secondary actions.
 Button {
@@ -9,10 +10,10 @@ Button {
     property bool active: false
 
     flat: true
-    implicitHeight: 34
+    implicitHeight: Style.dp(34)
     leftPadding: 14
     rightPadding: 14
-    font.pixelSize: 13
+    font.pixelSize: Style.fs(14)
 
     contentItem: Text {
         text: control.text

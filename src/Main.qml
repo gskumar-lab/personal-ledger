@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "format.js" as Fmt
+import "Style.js" as Style
 
 ApplicationWindow {
     id: win
@@ -51,6 +52,38 @@ ApplicationWindow {
         return theme.muted;
     }
 
+    // Text size is a preference, not a zoom: the whole layout scales with it
+    // and the choice is remembered across launches.
+    function textSizeLabel(percent) {
+        if (percent <= 85)
+            return qsTr("Small");
+        if (percent <= 100)
+            return qsTr("Default");
+        if (percent <= 115)
+            return qsTr("Large");
+        if (percent <= 130)
+            return qsTr("Larger");
+        return qsTr("Largest");
+    }
+
+    function announceTextSize() {
+        ledger.setNotice(qsTr("Text size: %1 (%2%)").arg(textSizeLabel(settings.textSize))
+                                                      .arg(settings.textSize));
+    }
+
+    function zoomText(delta) {
+        if (delta > 0)
+            settings.increaseTextSize();
+        else
+            settings.decreaseTextSize();
+        announceTextSize();
+    }
+
+    function resetTextSize() {
+        settings.resetTextSize();
+        announceTextSize();
+    }
+
     function addAccount() {
         accountDialog.openAdd();
     }
@@ -73,7 +106,7 @@ ApplicationWindow {
             return;
         }
         if (ledger.selected.paid)
-            ledger.setNotice(qsTr("This account is settled. Revert a payment from its history to reopen it."),
+            ledger.setNotice(qsTr("This account is settled. Remove a payment from its history to reopen it."),
                              "info");
         else
             paySelected();
@@ -83,36 +116,22 @@ ApplicationWindow {
         pendingAction = "delete";
         pendingId = account.id;
         confirmDialog.ask(qsTr("Delete “%1”?").arg(account.name),
-                          qsTr("The record and its payment history are removed for good. This cannot be undone with Cancel."),
+                          qsTr("The record and its payment history are removed for good. This cannot be undone."),
                           qsTr("Delete"), true);
     }
 
-    function askRevertPayment(account, paymentIndex) {
+    function askRemovePayment(account, paymentIndex) {
         var payments = account.payments || [];
         if (paymentIndex < 0 || paymentIndex >= payments.length)
             return;
         var payment = payments[paymentIndex];
-        pendingAction = "revertPayment";
+        pendingAction = "removePayment";
         pendingId = account.id;
         pendingPaymentIndex = paymentIndex;
-        confirmDialog.ask(qsTr("Revert this payment?"),
-                          qsTr("Undo the payment of %1 dated %2? The balance and status are recalculated.")
+        confirmDialog.ask(qsTr("Remove this payment?"),
+                          qsTr("Remove the payment of %1 dated %2? The balance and status are recalculated.")
                               .arg(Fmt.money(payment.amount, ledger.currency), payment.date),
-                          qsTr("Revert"), false);
-    }
-
-    function askDeletePayment(account, paymentIndex) {
-        var payments = account.payments || [];
-        if (paymentIndex < 0 || paymentIndex >= payments.length)
-            return;
-        var payment = payments[paymentIndex];
-        pendingAction = "deletePayment";
-        pendingId = account.id;
-        pendingPaymentIndex = paymentIndex;
-        confirmDialog.ask(qsTr("Delete this transaction?"),
-                          qsTr("Delete the payment of %1 dated %2? The balance and status are recalculated.")
-                              .arg(Fmt.money(payment.amount, ledger.currency), payment.date),
-                          qsTr("Delete"), true);
+                          qsTr("Remove"), true);
     }
 
     function deleteSelected() {
@@ -122,15 +141,15 @@ ApplicationWindow {
 
     // The history list is scrollable, so the keyboard shortcut acts on the
     // newest payment and the row buttons cover the rest.
-    function revertLatestPayment() {
+    function removeLatestPayment() {
         if (!ledger.hasSelection)
             return;
         var payments = ledger.selected.payments || [];
         if (payments.length === 0) {
-            ledger.setNotice(qsTr("This record has no payments to revert."), "error");
+            ledger.setNotice(qsTr("This record has no payments to remove."), "error");
             return;
         }
-        askRevertPayment(ledger.selected, payments.length - 1);
+        askRemovePayment(ledger.selected, payments.length - 1);
     }
 
     function remindSelected() {
@@ -205,7 +224,7 @@ ApplicationWindow {
         sequence: "R"
         context: Qt.ApplicationShortcut
         enabled: !win.typing
-        onActivated: win.revertLatestPayment()
+        onActivated: win.removeLatestPayment()
     }
     Shortcut {
         sequence: "W"
@@ -283,6 +302,21 @@ ApplicationWindow {
         onActivated: ledger.reload()
     }
     Shortcut {
+        sequences: [StandardKey.ZoomIn, "Ctrl+="]
+        context: Qt.ApplicationShortcut
+        onActivated: win.zoomText(1)
+    }
+    Shortcut {
+        sequences: [StandardKey.ZoomOut]
+        context: Qt.ApplicationShortcut
+        onActivated: win.zoomText(-1)
+    }
+    Shortcut {
+        sequence: "Ctrl+0"
+        context: Qt.ApplicationShortcut
+        onActivated: win.resetTextSize()
+    }
+    Shortcut {
         sequence: "Escape"
         context: Qt.ApplicationShortcut
         enabled: win.helpVisible || !win.dialogOpen
@@ -311,7 +345,7 @@ ApplicationWindow {
             // Header
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 80
+                implicitHeight: Style.dp(80)
                 color: theme.background
 
                 Rectangle {
@@ -343,14 +377,14 @@ ApplicationWindow {
                             Text {
                                 text: qsTr("LEDGER")
                                 color: theme.foreground
-                                font.pixelSize: 19
+                                font.pixelSize: Style.fs(19)
                                 font.bold: true
                                 font.letterSpacing: 3
                             }
                             Text {
                                 text: ledger.dataFile
                                 color: theme.muted
-                                font.pixelSize: 10
+                                font.pixelSize: Style.fs(11)
                                 elide: Text.ElideMiddle
                                 Layout.maximumWidth: 320
                             }
@@ -367,14 +401,14 @@ ApplicationWindow {
                             Text {
                                 text: qsTr("TO RECEIVE")
                                 color: theme.muted
-                                font.pixelSize: 10
+                                font.pixelSize: Style.fs(11)
                                 font.bold: true
                                 font.letterSpacing: 0.8
                             }
                             Money {
                                 amount: ledger.toReceive
                                 color: theme.green
-                                font.pixelSize: 18
+                                font.pixelSize: Style.fs(18)
                                 font.bold: true
                             }
                         }
@@ -391,14 +425,14 @@ ApplicationWindow {
                             Text {
                                 text: qsTr("TO PAY")
                                 color: theme.muted
-                                font.pixelSize: 10
+                                font.pixelSize: Style.fs(11)
                                 font.bold: true
                                 font.letterSpacing: 0.8
                             }
                             Money {
                                 amount: ledger.toPay
                                 color: theme.red
-                                font.pixelSize: 18
+                                font.pixelSize: Style.fs(18)
                                 font.bold: true
                             }
                         }
@@ -406,7 +440,7 @@ ApplicationWindow {
 
                     Rectangle {
                         implicitWidth: syncRow.implicitWidth + 22
-                        implicitHeight: 30
+                        implicitHeight: Style.dp(30)
                         radius: Math.min(4, theme.radius)
                         color: syncArea.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
                         border.width: 1
@@ -431,7 +465,7 @@ ApplicationWindow {
                                      : !ledger.autoSync ? qsTr("Auto sync off")
                                      : qsTr("Cloud sync")
                                 color: theme.muted
-                                font.pixelSize: 11
+                                font.pixelSize: Style.fs(12)
                             }
                         }
 
@@ -453,7 +487,7 @@ ApplicationWindow {
             // Filters, search, sort
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 54
+                implicitHeight: Style.dp(54)
                 color: theme.background
 
                 Rectangle {
@@ -479,7 +513,7 @@ ApplicationWindow {
 
                         delegate: Item {
                             implicitWidth: tabText.implicitWidth + 26
-                            implicitHeight: 54
+                            implicitHeight: Style.dp(54)
 
                             Text {
                                 id: tabText
@@ -487,7 +521,7 @@ ApplicationWindow {
                                 text: modelData.label + "  " + modelData.count
                                 color: ledger.filterMode === modelData.key ? theme.foreground
                                                                            : theme.muted
-                                font.pixelSize: 13
+                                font.pixelSize: Style.fs(14)
                                 font.bold: ledger.filterMode === modelData.key
                             }
 
@@ -514,7 +548,7 @@ ApplicationWindow {
                     Field {
                         id: search
                         implicitWidth: 230
-                        implicitHeight: 32
+                        implicitHeight: Style.dp(32)
                         placeholderText: qsTr("Search  /")
                         onTextEdited: ledger.search = text
                         Keys.onDownPressed: {
@@ -572,6 +606,85 @@ ApplicationWindow {
                             }
                         }
                     }
+
+                    FlatButton {
+                        id: textSizeButton
+                        objectName: "textSizeButton"
+                        text: qsTr("Aa")
+                        active: textSizePopup.visible
+                        onClicked: textSizePopup.open()
+
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Text size")
+
+                        Popup {
+                            id: textSizePopup
+                            parent: textSizeButton
+                            x: textSizeButton.width - width
+                            y: textSizeButton.height + 6
+                            width: Style.dp(236)
+                            padding: 6
+
+                            background: Rectangle {
+                                color: theme.panel
+                                radius: Math.min(6, theme.radius)
+                                border.width: 1
+                                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                                      theme.foreground.b, 0.16)
+                            }
+
+                            contentItem: ColumnLayout {
+                                spacing: 2
+
+                                Text {
+                                    text: qsTr("TEXT SIZE") + " · " + settings.textSize + "%"
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(11)
+                                    font.bold: true
+                                    font.letterSpacing: 0.8
+                                    Layout.leftMargin: 8
+                                    Layout.topMargin: 4
+                                    Layout.bottomMargin: 4
+                                }
+
+                                Repeater {
+                                    model: settings.textSizes
+                                    delegate: FlatButton {
+                                        Layout.fillWidth: true
+                                        text: win.textSizeLabel(modelData)
+                                        active: settings.textSize === modelData
+                                        onClicked: {
+                                            settings.textSize = modelData;
+                                            win.announceTextSize();
+                                            textSizePopup.close();
+                                            list.forceActiveFocus();
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    implicitHeight: 1
+                                    color: Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                                   theme.foreground.b, 0.12)
+                                }
+
+                                Text {
+                                    text: qsTr("Ctrl + / Ctrl − to change · Ctrl 0 to reset")
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(11)
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 8
+                                    Layout.topMargin: 4
+                                    Layout.bottomMargin: 2
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -579,7 +692,7 @@ ApplicationWindow {
             Rectangle {
                 visible: ledger.dataError
                 Layout.fillWidth: true
-                implicitHeight: visible ? 42 : 0
+                implicitHeight: visible ? Style.dp(42) : 0
                 color: Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.12)
 
                 RowLayout {
@@ -590,7 +703,7 @@ ApplicationWindow {
                     Text {
                         text: ledger.notice
                         color: theme.red
-                        font.pixelSize: 12
+                        font.pixelSize: Style.fs(13)
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -631,7 +744,7 @@ ApplicationWindow {
                         delegate: Item {
                             id: row
                             width: list.width
-                            height: 70
+                            height: Style.dp(70)
 
                             HoverHandler { id: rowHover }
 
@@ -683,7 +796,7 @@ ApplicationWindow {
                                         Text {
                                             text: model.name
                                             color: theme.foreground
-                                            font.pixelSize: 14
+                                            font.pixelSize: Style.fs(15)
                                             font.bold: true
                                             elide: Text.ElideRight
                                             Layout.fillWidth: true
@@ -703,7 +816,7 @@ ApplicationWindow {
                                         Money {
                                             amount: model.remaining
                                             signed: true
-                                            font.pixelSize: 15
+                                            font.pixelSize: Style.fs(16)
                                             font.bold: true
                                             Layout.alignment: Qt.AlignRight
                                         }
@@ -711,7 +824,7 @@ ApplicationWindow {
                                         Text {
                                             text: model.paid ? qsTr("Settled") : qsTr("Pending")
                                             color: theme.muted
-                                            font.pixelSize: 10
+                                            font.pixelSize: Style.fs(11)
                                             Layout.alignment: Qt.AlignRight
                                         }
                                     }
@@ -742,7 +855,7 @@ ApplicationWindow {
                             text: ledger.search.length > 0 ? qsTr("Nothing matches “%1”")
                                                            : qsTr("No records here yet")
                             color: theme.foreground
-                            font.pixelSize: 16
+                            font.pixelSize: Style.fs(17)
                             font.bold: true
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
@@ -755,7 +868,7 @@ ApplicationWindow {
                                     ? qsTr("Accounts settle here when their balance reaches zero.")
                                     : qsTr("Press A or use the Add button to create one.")
                             color: theme.muted
-                            font.pixelSize: 12
+                            font.pixelSize: Style.fs(13)
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
@@ -764,7 +877,7 @@ ApplicationWindow {
                 }
 
                 DetailPane {
-                    Layout.preferredWidth: 400
+                    Layout.preferredWidth: Style.dp(420)
                     Layout.fillHeight: true
                     visible: win.width >= 920
 
@@ -783,15 +896,10 @@ ApplicationWindow {
                         if (account.id)
                             win.askDelete(account);
                     }
-                    onRevertPaymentRequested: function(id, paymentIndex) {
+                    onRemovePaymentRequested: function(id, paymentIndex) {
                         var account = ledger.account(id);
                         if (account.id)
-                            win.askRevertPayment(account, paymentIndex);
-                    }
-                    onDeletePaymentRequested: function(id, paymentIndex) {
-                        var account = ledger.account(id);
-                        if (account.id)
-                            win.askDeletePayment(account, paymentIndex);
+                            win.askRemovePayment(account, paymentIndex);
                     }
                     onRemindRequested: function(id) {
                         var account = ledger.account(id);
@@ -804,7 +912,7 @@ ApplicationWindow {
             // Status bar
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 36
+                implicitHeight: Style.dp(36)
                 color: theme.darkerBackground
 
                 Rectangle {
@@ -823,14 +931,14 @@ ApplicationWindow {
                     Text {
                         text: ledger.notice
                         color: win.noticeColor()
-                        font.pixelSize: 11
+                        font.pixelSize: Style.fs(12)
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: qsTr("Space log · R revert · A add · E edit · D delete · M reminders · G sync · ? shortcuts")
+                        text: qsTr("Space log · R remove · A add · E edit · D delete · M reminders · G sync · ? shortcuts")
                         color: theme.muted
-                        font.pixelSize: 10
+                        font.pixelSize: Style.fs(11)
                         elide: Text.ElideRight
                         Layout.maximumWidth: 620
                     }
@@ -896,14 +1004,8 @@ ApplicationWindow {
             var error = "";
             if (win.pendingAction === "delete") {
                 error = ledger.deleteAccount(win.pendingId);
-            } else if (win.pendingAction === "revertPayment") {
-                error = ledger.revertPayment(win.pendingId, win.pendingPaymentIndex);
-                if (error.length === 0 && ledger.filterMode === "paid") {
-                    ledger.filterMode = "pending";
-                    ledger.select(win.pendingId);
-                }
-            } else if (win.pendingAction === "deletePayment") {
-                error = ledger.deletePayment(win.pendingId, win.pendingPaymentIndex);
+            } else if (win.pendingAction === "removePayment") {
+                error = ledger.removePayment(win.pendingId, win.pendingPaymentIndex);
                 if (error.length === 0 && ledger.filterMode === "paid") {
                     ledger.filterMode = "pending";
                     ledger.select(win.pendingId);

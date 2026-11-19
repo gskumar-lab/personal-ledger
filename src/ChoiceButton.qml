@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "Style.js" as Style
 
 // Two-state choice button, used for "money received" versus "money given".
 Button {
@@ -7,10 +8,10 @@ Button {
 
     property bool active: false
 
-    implicitHeight: 34
+    implicitHeight: Style.dp(34)
     leftPadding: 16
     rightPadding: 16
-    font.pixelSize: 13
+    font.pixelSize: Style.fs(14)
     font.bold: control.active
 
     contentItem: Text {

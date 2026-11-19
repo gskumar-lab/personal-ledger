@@ -19,6 +19,7 @@
         <file alias="SyncDialog.qml">SyncDialog.qml</file>
         <file alias="WhatsAppDialog.qml">WhatsAppDialog.qml</file>
         <file alias="format.js">format.js</file>
+        <file alias="Style.js">Style.js</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/hi.json">i18n/hi.json</file>
         <file alias="skill/SKILL.md">skill/SKILL.md</file>

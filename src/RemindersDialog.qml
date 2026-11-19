@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // Everything overdue or due in the next week, the same window the TUI checks.
 Dialog {
@@ -9,8 +10,8 @@ Dialog {
     signal remindRequested(string id)
     signal recordRequested(string id)
 
-    width: 640
-    padding: 24
+    width: Math.min(Style.dp(640), Overlay.overlay.width - 48)
+    padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -35,8 +36,9 @@ Dialog {
             Text {
                 text: qsTr("Reminders")
                 color: theme.foreground
-                font.pixelSize: 20
+                font.pixelSize: Style.fs(20)
                 font.bold: true
+                wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
             Chip {
@@ -49,7 +51,7 @@ Dialog {
         Text {
             text: qsTr("Overdue accounts first, then everything due within seven days.")
             color: theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
@@ -57,7 +59,7 @@ Dialog {
         ListView {
             id: reminderList
             Layout.fillWidth: true
-            Layout.preferredHeight: 360
+            Layout.preferredHeight: Style.dp(360)
             model: ledger.reminders
             clip: true
             spacing: 4
@@ -66,7 +68,7 @@ Dialog {
             delegate: Rectangle {
                 id: reminderRow
                 width: reminderList.width
-                height: 64
+                height: Style.dp(64)
                 radius: Math.min(4, theme.radius)
                 color: rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
 
@@ -91,7 +93,7 @@ Dialog {
                         Text {
                             text: modelData.name
                             color: theme.foreground
-                            font.pixelSize: 14
+                            font.pixelSize: Style.fs(15)
                             font.bold: true
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -107,7 +109,7 @@ Dialog {
                     Money {
                         amount: modelData.remaining
                         signed: true
-                        font.pixelSize: 14
+                        font.pixelSize: Style.fs(15)
                         font.bold: true
                     }
 
@@ -132,14 +134,14 @@ Dialog {
             Text {
                 text: qsTr("Nothing is overdue or due in the next seven days.")
                 color: theme.muted
-                font.pixelSize: 13
+                font.pixelSize: Style.fs(14)
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
             }
             Text {
                 text: qsTr("Add a due date to an account and it shows up here.")
                 color: theme.muted
-                font.pixelSize: 12
+                font.pixelSize: Style.fs(13)
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
             }

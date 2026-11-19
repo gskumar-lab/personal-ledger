@@ -6,6 +6,6 @@ TEMPLATE = app
 INCLUDEPATH += ../src
 
 HEADERS += ../src/account.h ../src/accountsmodel.h ../src/filepicker.h ../src/gitsync.h \
-           ../src/ledger.h ../src/theme.h ../src/translator.h
+           ../src/ledger.h ../src/settings.h ../src/theme.h ../src/translator.h
 SOURCES += ledger-app_tests.cpp ../src/accountsmodel.cpp ../src/gitsync.cpp \
-           ../src/ledger.cpp ../src/theme.cpp ../src/translator.cpp
+           ../src/ledger.cpp ../src/settings.cpp ../src/theme.cpp ../src/translator.cpp

@@ -11,6 +11,7 @@
 #include "gitsync.h"
 #include "ledger.h"
 #include "portalfilepicker.h"
+#include "settings.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -30,14 +31,14 @@ int main(int argc, char *argv[])
         qputenv("QT_QPA_PLATFORM", "offscreen");
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
-        app.setApplicationVersion(QStringLiteral("0.1.0"));
+        app.setApplicationVersion(QStringLiteral("0.2.0"));
         return runCli(arguments);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ledger-app"));
     app.setApplicationDisplayName(QStringLiteral("Ledger"));
-    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setApplicationVersion(QStringLiteral("0.2.0"));
 
     // Matches the window to ledger-app.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -52,6 +53,7 @@ int main(int argc, char *argv[])
     app.installTranslator(&translator);
 
     Theme theme;
+    Settings settings;
     Ledger ledger;
     GitSync sync(ledger.dataDirectory());
     PortalFilePicker picker;
@@ -67,6 +69,7 @@ int main(int argc, char *argv[])
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
     engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
+    engine.rootContext()->setContextProperty(QStringLiteral("settings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("ledger"), &ledger);
     engine.rootContext()->setContextProperty(QStringLiteral("sync"), &sync);
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));

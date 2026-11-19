@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Style.js" as Style
 
 // The full record: balances, notes, and every payment, mirroring the TUI's
 // preview pane. Editing is driven from the buttons (or the shortcuts), which
@@ -13,8 +14,7 @@ Rectangle {
     signal payRequested(string id)
     signal editRequested(string id)
     signal deleteRequested(string id)
-    signal revertPaymentRequested(string id, int paymentIndex)
-    signal deletePaymentRequested(string id, int paymentIndex)
+    signal removePaymentRequested(string id, int paymentIndex)
     signal remindRequested(string id)
 
     color: theme.darkerBackground
@@ -42,7 +42,7 @@ Rectangle {
                 visible: !ledger.hasSelection
                 text: qsTr("Select a record to see its balance, notes, and history.")
                 color: theme.muted
-                font.pixelSize: 13
+                font.pixelSize: Style.fs(14)
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
@@ -63,7 +63,7 @@ Rectangle {
                         Text {
                             text: pane.account.name || ""
                             color: theme.foreground
-                            font.pixelSize: 22
+                            font.pixelSize: Style.fs(22)
                             font.bold: true
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
@@ -98,20 +98,20 @@ Rectangle {
                 Text {
                     text: qsTr("REMAINING")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
                 Money {
                     amount: pane.account.remaining || 0
                     signed: true
-                    font.pixelSize: 34
+                    font.pixelSize: Style.fs(34)
                     font.bold: true
                 }
                 Text {
                     text: qsTr("Positive: they owe you · Negative: you owe them")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -127,13 +127,13 @@ Rectangle {
                     Text {
                         text: qsTr("TOTAL")
                         color: theme.muted
-                        font.pixelSize: 10
+                        font.pixelSize: Style.fs(11)
                         font.bold: true
                         font.letterSpacing: 0.8
                     }
                     Money {
                         amount: pane.account.amount || 0
-                        font.pixelSize: 16
+                        font.pixelSize: Style.fs(17)
                     }
                 }
 
@@ -142,13 +142,13 @@ Rectangle {
                     Text {
                         text: qsTr("PAID")
                         color: theme.muted
-                        font.pixelSize: 10
+                        font.pixelSize: Style.fs(11)
                         font.bold: true
                         font.letterSpacing: 0.8
                     }
                     Money {
                         amount: pane.account.amountPaid || 0
-                        font.pixelSize: 16
+                        font.pixelSize: Style.fs(17)
                     }
                 }
             }
@@ -176,7 +176,7 @@ Rectangle {
                 Text {
                     text: qsTr("NOTES")
                     color: theme.muted
-                    font.pixelSize: 10
+                    font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -185,7 +185,7 @@ Rectangle {
                           ? pane.account.info : qsTr("No notes.")
                     color: pane.account.info && pane.account.info.length > 0
                            ? theme.foreground : theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Style.fs(13)
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -208,7 +208,7 @@ Rectangle {
                     Text {
                         text: qsTr("HISTORY")
                         color: theme.muted
-                        font.pixelSize: 10
+                        font.pixelSize: Style.fs(11)
                         font.bold: true
                         font.letterSpacing: 0.8
                         Layout.fillWidth: true
@@ -217,7 +217,7 @@ Rectangle {
                         visible: (pane.account.payments || []).length > 0
                         text: qsTr("%n payment(s)", "", (pane.account.payments || []).length)
                         color: theme.muted
-                        font.pixelSize: 10
+                        font.pixelSize: Style.fs(11)
                     }
                 }
 
@@ -225,7 +225,7 @@ Rectangle {
                     visible: (pane.account.payments || []).length === 0
                     text: qsTr("No transactions yet.")
                     color: theme.muted
-                    font.pixelSize: 12
+                    font.pixelSize: Style.fs(13)
                 }
 
                 Repeater {
@@ -244,37 +244,29 @@ Rectangle {
                             }
                             Money {
                                 amount: modelData.amount
-                                font.pixelSize: 13
+                                font.pixelSize: Style.fs(14)
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
                             Text {
                                 text: modelData.date
                                 color: theme.muted
-                                font.pixelSize: 12
+                                font.pixelSize: Style.fs(13)
                             }
                             FlatButton {
-                                text: qsTr("Revert")
-                                implicitHeight: 24
-                                leftPadding: 6
-                                rightPadding: 6
-                                font.pixelSize: 11
-                                onClicked: pane.revertPaymentRequested(pane.account.id, index)
-                            }
-                            FlatButton {
-                                text: qsTr("Delete")
+                                text: qsTr("Remove")
                                 danger: true
-                                implicitHeight: 24
+                                implicitHeight: Style.dp(24)
                                 leftPadding: 6
                                 rightPadding: 6
-                                font.pixelSize: 11
-                                onClicked: pane.deletePaymentRequested(pane.account.id, index)
+                                font.pixelSize: Style.fs(12)
+                                onClicked: pane.removePaymentRequested(pane.account.id, index)
                             }
                         }
                         Text {
                             text: modelData.desc || ""
                             color: theme.muted
-                            font.pixelSize: 11
+                            font.pixelSize: Style.fs(12)
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                         }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "format.js" as Fmt
+import "Style.js" as Style
 
 // An amount in the ledger's currency, formatted for the current language.
 Text {
@@ -11,6 +12,8 @@ Text {
     property string symbol: ledger.currency
     property color positiveColor: theme.green
     property color negativeColor: theme.red
+
+    font.pixelSize: Style.fs(14)
 
     color: !signed ? theme.foreground
          : amount > 0 ? positiveColor
