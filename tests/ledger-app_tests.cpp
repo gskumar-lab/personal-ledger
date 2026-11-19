@@ -464,6 +464,71 @@ private slots:
         QVERIFY(remoteFile.contains("accounts"));
     }
 
+    void gitSyncChangesRemoteUrl()
+    {
+        QTemporaryDir firstRemote;
+        QTemporaryDir secondRemote;
+        QVERIFY(runGit(firstRemote.path(), {"init", "--bare"}));
+        QVERIFY(runGit(secondRemote.path(), {"init", "--bare"}));
+
+        QTemporaryDir work;
+        write(work.path() + "/data.json", "{\"accounts\": []}\n");
+        QVERIFY(runGit(work.path(), {"init"}));
+        configureUser(work.path());
+        QVERIFY(runGit(work.path(), {"add", "data.json"}));
+        QVERIFY(runGit(work.path(), {"commit", "-m", "Initial"}));
+
+        GitSync sync(work.path());
+        sync.addRemote(firstRemote.path());
+        QVERIFY(sync.hasRemote());
+        QCOMPARE(sync.remoteUrl(), firstRemote.path());
+
+        sync.addRemote(secondRemote.path());
+        QCOMPARE(sync.remoteUrl(), secondRemote.path());
+        QCOMPARE(gitOutput(work.path(), {"remote", "get-url", "origin"}), secondRemote.path());
+
+        QSignalSpy finished(&sync, &GitSync::finished);
+        sync.sync("Sync to the new remote", {});
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
+        QVERIFY(finished.first().at(0).toBool());
+
+        const QString branch = gitOutput(work.path(), {"symbolic-ref", "--short", "HEAD"});
+        QVERIFY(gitOutput(secondRemote.path(), {"show", branch + ":data.json"})
+                    .contains("accounts"));
+        QVERIFY(gitOutput(firstRemote.path(), {"branch", "--list"}).isEmpty());
+    }
+
+    void gitSyncRemovesRemote()
+    {
+        QTemporaryDir remote;
+        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
+
+        QTemporaryDir work;
+        write(work.path() + "/data.json", "{\"accounts\": []}\n");
+        QVERIFY(runGit(work.path(), {"init"}));
+        configureUser(work.path());
+        QVERIFY(runGit(work.path(), {"add", "data.json"}));
+        QVERIFY(runGit(work.path(), {"commit", "-m", "Initial"}));
+
+        GitSync sync(work.path());
+        sync.addRemote(remote.path());
+        QVERIFY(sync.hasRemote());
+
+        sync.removeRemote();
+        QVERIFY(!sync.hasRemote());
+        QCOMPARE(sync.remoteUrl(), QString());
+        QVERIFY(gitOutput(work.path(), {"remote"}).isEmpty());
+
+        // Without an origin, auto-sync stays idle and manual sync reports it.
+        QSignalSpy finished(&sync, &GitSync::finished);
+        sync.autoSync();
+        QCOMPARE(finished.count(), 0);
+        sync.sync("No remote", {});
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
+        QVERIFY(!finished.first().at(0).toBool());
+        QCOMPARE(finished.first().at(1).toString(), QString("No remote repository configured."));
+    }
+
     void gitSyncResolvesConflicts()
     {
         QTemporaryDir remote;

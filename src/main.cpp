@@ -31,14 +31,14 @@ int main(int argc, char *argv[])
         qputenv("QT_QPA_PLATFORM", "offscreen");
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
-        app.setApplicationVersion(QStringLiteral("0.2.0"));
+        app.setApplicationVersion(QStringLiteral("0.3.0"));
         return runCli(arguments);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ledger-app"));
     app.setApplicationDisplayName(QStringLiteral("Ledger"));
-    app.setApplicationVersion(QStringLiteral("0.2.0"));
+    app.setApplicationVersion(QStringLiteral("0.3.0"));
 
     // Matches the window to ledger-app.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.

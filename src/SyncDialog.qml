@@ -18,9 +18,36 @@ Dialog {
 
     function openDialog() {
         commitField.text = "";
-        remoteField.text = sync.hasRemote ? sync.remoteUrl : "";
+        remoteEditor.editing = false;
         sync.refresh();
+        remoteField.text = sync.remoteUrl;
         open();
+    }
+
+    function editRemote() {
+        remoteField.text = sync.remoteUrl;
+        remoteEditor.editing = true;
+        remoteField.forceActiveFocus();
+        remoteField.selectAll();
+    }
+
+    function cancelRemoteEdit() {
+        remoteEditor.editing = false;
+        remoteField.text = sync.remoteUrl;
+    }
+
+    function saveRemote() {
+        const url = remoteField.text.trim();
+        if (url === sync.remoteUrl) {
+            remoteEditor.editing = false;
+            return;
+        }
+        sync.addRemote(url);
+        // addRemote refreshes the URL on success; keep the editor open on failure.
+        if (sync.remoteUrl === url)
+            remoteEditor.editing = false;
+        else
+            remoteField.forceActiveFocus();
     }
 
     background: Rectangle {
@@ -148,27 +175,59 @@ Dialog {
                 font.bold: true
                 font.letterSpacing: 0.8
             }
-            Text {
-                text: sync.hasRemote ? sync.remoteUrl : qsTr("Not configured")
-                color: sync.hasRemote ? theme.foreground : theme.yellow
-                font.pixelSize: Style.fs(13)
-                elide: Text.ElideMiddle
+            RowLayout {
                 Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    text: sync.hasRemote ? sync.remoteUrl : qsTr("Not configured")
+                    color: sync.hasRemote ? theme.foreground : theme.yellow
+                    font.pixelSize: Style.fs(13)
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                }
+                FlatButton {
+                    objectName: "changeRemoteButton"
+                    text: qsTr("Change")
+                    visible: sync.hasRemote && !remoteEditor.editing
+                    onClicked: dialog.editRemote()
+                }
+                FlatButton {
+                    objectName: "removeRemoteButton"
+                    text: qsTr("Remove")
+                    danger: true
+                    visible: sync.hasRemote
+                    onClicked: {
+                        dialog.cancelRemoteEdit();
+                        sync.removeRemote();
+                    }
+                }
             }
         }
 
         RowLayout {
+            id: remoteEditor
             Layout.fillWidth: true
             spacing: 8
-            visible: !sync.hasRemote
+            visible: !sync.hasRemote || editing
+            property bool editing: false
+
             Field {
                 id: remoteField
+                objectName: "remoteField"
                 Layout.fillWidth: true
                 placeholderText: qsTr("https://github.com/you/ledger.git")
+                onAccepted: dialog.saveRemote()
             }
             FlatButton {
-                text: qsTr("Set remote")
-                onClicked: sync.addRemote(remoteField.text)
+                objectName: "saveRemoteButton"
+                text: sync.hasRemote ? qsTr("Save") : qsTr("Set remote")
+                onClicked: dialog.saveRemote()
+            }
+            FlatButton {
+                objectName: "cancelRemoteButton"
+                text: qsTr("Cancel")
+                visible: sync.hasRemote
+                onClicked: dialog.cancelRemoteEdit()
             }
         }
 

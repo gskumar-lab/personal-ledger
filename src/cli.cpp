@@ -1,5 +1,6 @@
 #include "cli.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -192,7 +193,7 @@ int runCli(const QStringList &arguments)
         return 0;
     }
     if (command == QLatin1String("--version") || command == QLatin1String("version")) {
-        out() << "ledger-app 0.2.0\n";
+        out() << "ledger-app " << QCoreApplication::applicationVersion() << "\n";
         out().flush();
         return 0;
     }

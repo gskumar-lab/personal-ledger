@@ -391,11 +391,17 @@ void GitSync::addRemote(const QString &url)
         setStatus(tr("Enter a remote URL first."));
         return;
     }
-    Result result = run({QStringLiteral("remote"), QStringLiteral("add"),
-                         QStringLiteral("origin"), trimmed});
+    // Update an existing remote instead of relying on "git remote add" failing
+    // first. The fallback still handles a remote changed outside the app while
+    // the cached URL was stale.
+    const bool exists = !m_remoteUrl.isEmpty();
+    QStringList arguments{QStringLiteral("remote"),
+                          exists ? QStringLiteral("set-url") : QStringLiteral("add"),
+                          QStringLiteral("origin"), trimmed};
+    Result result = run(arguments);
     if (!result.ok) {
-        result = run({QStringLiteral("remote"), QStringLiteral("set-url"),
-                      QStringLiteral("origin"), trimmed});
+        arguments[1] = exists ? QStringLiteral("add") : QStringLiteral("set-url");
+        result = run(arguments);
     }
     if (result.ok) {
         refresh();
@@ -404,6 +410,33 @@ void GitSync::addRemote(const QString &url)
     } else {
         setStatus(tr("Could not set the remote: %1").arg(result.output));
     }
+}
+
+void GitSync::removeRemote()
+{
+    if (!hasRemote()) {
+        setStatus(tr("No remote repository configured."));
+        return;
+    }
+    if (m_syncing) {
+        setStatus(tr("Wait for the current sync to finish."));
+        return;
+    }
+    if (m_conflict) {
+        setStatus(tr("Resolve the conflict before removing the remote."));
+        return;
+    }
+
+    const Result result = run({QStringLiteral("remote"), QStringLiteral("remove"),
+                               QStringLiteral("origin")});
+    if (!result.ok) {
+        setStatus(tr("Could not remove the remote: %1").arg(result.output));
+        return;
+    }
+    refresh();
+    const QString message = tr("Remote removed. Auto sync is paused.");
+    setStatus(message);
+    append(message);
 }
 
 QString GitSync::autoMessage() const

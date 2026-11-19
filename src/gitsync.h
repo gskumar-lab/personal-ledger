@@ -35,7 +35,10 @@ public:
     Q_INVOKABLE void autoSync();
     Q_INVOKABLE void resolveConflict(int choice);
     Q_INVOKABLE void refresh();
+    // Sets the origin URL, adding it when missing or updating it when present.
     Q_INVOKABLE void addRemote(const QString &url);
+    // Drops origin so the repository stays local and auto-sync stays idle.
+    Q_INVOKABLE void removeRemote();
 
 signals:
     void stateChanged();
