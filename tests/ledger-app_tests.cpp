@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QSignalSpy>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -527,6 +528,53 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
         QVERIFY(!finished.first().at(0).toBool());
         QCOMPARE(finished.first().at(1).toString(), QString("No remote repository configured."));
+    }
+
+    void gitSyncUsesRemoteDataWithUnrelatedHistory()
+    {
+        QTemporaryDir remote;
+        QTemporaryDir seed;
+        QTemporaryDir work;
+        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
+        QVERIFY(runGit(remote.path(), {"symbolic-ref", "HEAD", "refs/heads/main"}));
+
+        QVERIFY(runGit(seed.path(), {"init", "-b", "main"}));
+        configureUser(seed.path());
+        write(seed.path() + "/data.json", "{\"accounts\": [{\"id\":\"remote\"}]}\n");
+        QVERIFY(runGit(seed.path(), {"add", "data.json"}));
+        QVERIFY(runGit(seed.path(), {"commit", "-m", "Old remote data"}));
+        QVERIFY(runGit(seed.path(), {"push", remote.path(), "HEAD:main"}));
+
+        QVERIFY(runGit(work.path(), {"init", "-b", "local"}));
+        configureUser(work.path());
+        write(work.path() + "/data.json", "{\"accounts\": [{\"id\":\"local\"}]}\n");
+        QVERIFY(runGit(work.path(), {"add", "data.json"}));
+        QVERIFY(runGit(work.path(), {"commit", "-m", "Local data"}));
+
+        GitSync sync(work.path());
+        sync.addRemote(remote.path());
+        QSignalSpy reloaded(&sync, &GitSync::dataReloaded);
+        sync.useRemoteData();
+
+        QCOMPARE(reloaded.count(), 1);
+        QCOMPARE(sync.branch(), QString("main"));
+        QCOMPARE(readJson(work.path() + "/data.json").value("accounts").toArray().first()
+                     .toObject().value("id"), QString("remote"));
+
+        const QStringList backups = QDir(work.path()).entryList(
+            QStringList() << "data.json.local-*", QDir::Files);
+        QCOMPARE(backups.size(), 1);
+        QCOMPARE(readJson(work.path() + "/" + backups.first()).value("accounts").toArray().first()
+                     .toObject().value("id"), QString("local"));
+
+        // The adopted branch is the one later syncs push to.
+        write(work.path() + "/data.json", "{\"accounts\": [{\"id\":\"after\"}]}\n");
+        QSignalSpy finished(&sync, &GitSync::finished);
+        sync.sync("After adoption", {});
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
+        QVERIFY(finished.first().at(0).toBool());
+        QCOMPARE(gitOutput(work.path(), {"symbolic-ref", "--short", "HEAD"}), QString("main"));
+        QVERIFY(gitOutput(remote.path(), {"show", "main:data.json"}).contains("after"));
     }
 
     void gitSyncResolvesConflicts()

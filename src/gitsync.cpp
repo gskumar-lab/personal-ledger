@@ -4,6 +4,7 @@
 #include <QDBusMessage>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -435,6 +436,82 @@ void GitSync::removeRemote()
     }
     refresh();
     const QString message = tr("Remote removed. Auto sync is paused.");
+    setStatus(message);
+    append(message);
+}
+
+void GitSync::useRemoteData()
+{
+    if (!hasRemote()) {
+        setStatus(tr("No remote repository configured."));
+        return;
+    }
+    if (m_syncing) {
+        setStatus(tr("Wait for the current sync to finish."));
+        return;
+    }
+    if (m_conflict) {
+        setStatus(tr("Resolve the conflict before adopting remote data."));
+        return;
+    }
+
+    // Keep a copy before anything is overwritten. The data folder only holds
+    // data.json and the git repository, so the extra file is harmless.
+    const QString dataFile = m_repository + QStringLiteral("/data.json");
+    const QString backup = m_repository + QStringLiteral("/data.json.local-")
+                           + QDateTime::currentDateTime()
+                                 .toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
+    if (QFileInfo::exists(dataFile) && !QFile::copy(dataFile, backup)) {
+        setStatus(tr("Could not back up the local data file."));
+        return;
+    }
+
+    // The remote's default branch is the one holding the data we want; the
+    // local branch may be named differently after an unrelated init.
+    QString branch = m_branch;
+    const Result head = run({QStringLiteral("ls-remote"), QStringLiteral("--symref"),
+                             QStringLiteral("origin"), QStringLiteral("HEAD")}, 10000);
+    if (head.ok) {
+        const QString prefix = QStringLiteral("ref: refs/heads/");
+        for (const QString &line : head.output.split(QLatin1Char('\n'))) {
+            if (!line.startsWith(prefix) || !line.contains(QStringLiteral("\tHEAD")))
+                continue;
+            const QString candidate = line.mid(prefix.size(),
+                                               line.indexOf(QLatin1Char('\t')) - prefix.size());
+            if (!candidate.isEmpty())
+                branch = candidate;
+            break;
+        }
+    }
+
+    const Result fetch = run({QStringLiteral("fetch"), QStringLiteral("origin"), branch}, 30000);
+    if (!fetch.ok) {
+        setStatus(tr("Could not fetch %1: %2").arg(branch, fetch.output));
+        return;
+    }
+    if (!run({QStringLiteral("cat-file"), QStringLiteral("-e"),
+              QStringLiteral("FETCH_HEAD:data.json")}).ok) {
+        setStatus(tr("The remote branch has no data.json."));
+        return;
+    }
+
+    // Discard local edits (the backup is safe) and put the current branch at
+    // the fetched commit. Rename it to the remote branch so later syncs use
+    // the same ref instead of creating a new one.
+    run({QStringLiteral("reset"), QStringLiteral("--hard")});
+    const Result adopt = run({QStringLiteral("checkout"), QStringLiteral("-B"), branch,
+                              QStringLiteral("FETCH_HEAD")});
+    if (!adopt.ok) {
+        setStatus(tr("Could not adopt the remote branch: %1").arg(adopt.output));
+        return;
+    }
+    if (m_branch != branch)
+        run({QStringLiteral("branch"), QStringLiteral("-D"), m_branch});
+
+    emit dataReloaded();
+    refresh();
+    const QString message =
+        tr("Remote data adopted from %1. A local backup was kept.").arg(branch);
     setStatus(message);
     append(message);
 }

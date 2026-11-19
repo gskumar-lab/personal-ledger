@@ -231,6 +231,24 @@ Dialog {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            visible: sync.hasRemote
+            Item { Layout.fillWidth: true }
+            FlatButton {
+                objectName: "useRemoteDataButton"
+                text: qsTr("Use remote data")
+                danger: true
+                enabled: !sync.syncing && !sync.conflict
+                onClicked: adoptConfirm.ask(
+                    qsTr("Use remote data?"),
+                    qsTr("Your local ledger and git history are replaced with the remote branch. "
+                         + "A copy of the local data.json is kept in the data folder. "
+                         + "This cannot be undone."),
+                    qsTr("Use remote data"), true)
+            }
+        }
+
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 5
@@ -362,5 +380,10 @@ Dialog {
 
     function startSync() {
         sync.sync(commitField.text, sync.hasRemote ? "" : remoteField.text);
+    }
+
+    ConfirmDialog {
+        id: adoptConfirm
+        onConfirmed: sync.useRemoteData()
     }
 }

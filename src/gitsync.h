@@ -39,6 +39,9 @@ public:
     Q_INVOKABLE void addRemote(const QString &url);
     // Drops origin so the repository stays local and auto-sync stays idle.
     Q_INVOKABLE void removeRemote();
+    // Replaces the local ledger and history with the remote branch, keeping a
+    // backup of data.json. Used when the two histories are unrelated.
+    Q_INVOKABLE void useRemoteData();
 
 signals:
     void stateChanged();
