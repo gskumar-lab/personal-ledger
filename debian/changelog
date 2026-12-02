@@ -1,3 +1,12 @@
+ledger-app (0.4.2-1) unstable; urgency=medium
+
+  * Fix Qt 6.2/6.4 money formatting using Number.toLocaleString(Qt.locale()).
+  * Add PDF statement (--pdf) and detailed payments CSV (--payments-csv) exports.
+  * Record initial account amount as the first payment in history.
+  * Polish initial payment and export wordings and update Hindi translations.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 02 Dec 2026 17:04:00 +0530
+
 ledger-app (0.4.1-1) unstable; urgency=medium
 
   * Bump version to 0.4.1 for cross-distro release.
