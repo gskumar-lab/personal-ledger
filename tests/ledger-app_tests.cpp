@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QSignalSpy>
@@ -639,6 +640,15 @@ private slots:
         engine.rootContext()->setContextProperty(QStringLiteral("sync"), &sync);
         engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
         QVERIFY2(!engine.rootObjects().isEmpty(), "Main.qml failed to load");
+
+        QQmlComponent moneyComponent(&engine, QUrl(QStringLiteral("qrc:/Money.qml")));
+        QVERIFY2(moneyComponent.isReady(), qPrintable(moneyComponent.errorString()));
+        std::unique_ptr<QObject> money(moneyComponent.createWithInitialProperties(
+            {{QStringLiteral("amount"), 1500.5}}));
+        QVERIFY(money);
+        const QString formatted = money->property("text").toString();
+        QVERIFY2(!formatted.contains(QStringLiteral("object"), Qt::CaseInsensitive), qPrintable(formatted));
+        QVERIFY2(formatted.contains(QStringLiteral("500")), qPrintable(formatted));
     }
 
 private:

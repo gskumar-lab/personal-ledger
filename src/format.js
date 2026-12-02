@@ -7,7 +7,7 @@ function money(value, symbol) {
     if (!isFinite(number))
         number = 0;
     var decimals = Math.abs(number - Math.round(number)) < 0.005 ? 0 : 2;
-    return symbol + Qt.locale().toString(number, "f", decimals);
+    return symbol + Number(number).toLocaleString(Qt.locale(), "f", decimals);
 }
 
 // Plain editable form, for prefilling a field with the stored value.
