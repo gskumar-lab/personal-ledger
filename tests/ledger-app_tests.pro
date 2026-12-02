@@ -9,3 +9,4 @@ HEADERS += ../src/account.h ../src/accountsmodel.h ../src/filepicker.h ../src/gi
            ../src/ledger.h ../src/settings.h ../src/theme.h ../src/translator.h
 SOURCES += ledger-app_tests.cpp ../src/accountsmodel.cpp ../src/gitsync.cpp \
            ../src/ledger.cpp ../src/settings.cpp ../src/theme.cpp ../src/translator.cpp
+RESOURCES += ../src/resources.qrc

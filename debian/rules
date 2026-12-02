@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+override_dh_auto_configure:
+	mkdir -p build
+	cd build && qmake6 ../ledger-app.pro PREFIX=/usr
+
+override_dh_auto_build:
+	$(MAKE) -C build
+
+override_dh_auto_install:
+	install -Dm755 build/ledger-app debian/ledger-app/usr/bin/ledger-app
+	install -Dm644 pkgbuild/ledger-app.desktop debian/ledger-app/usr/share/applications/ledger-app.desktop
+	install -Dm644 pkgbuild/ledger-app.svg debian/ledger-app/usr/share/icons/hicolor/scalable/apps/ledger-app.svg
+	install -Dm644 LICENSE debian/ledger-app/usr/share/doc/ledger-app/copyright

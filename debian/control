@@ -1,0 +1,14 @@
+Source: ledger-app
+Section: utils
+Priority: optional
+Maintainer: SanthoshKumar G <gskumar25792@gmail.com>
+Build-Depends: debhelper-compat (= 13), qt6-base-dev, qt6-declarative-dev, qmake6, g++
+Standards-Version: 4.6.2
+
+Package: ledger-app
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtqml-models, qml6-module-qtqml-workerscript
+Recommends: git, xdg-desktop-portal
+Description: Keyboard-driven desktop app for the FinTUI ledger
+ Track who owes you and who you owe in ~/.fintui/data.json with live
+ search, undo/redo, reminders, WhatsApp drafts, CSV export, and Git sync.

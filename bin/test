@@ -1,10 +1,33 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-mkdir -p "$ROOT/build/tests"
-cd "$ROOT/build/tests"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TEST_BUILD_DIR="$PROJECT_DIR/build/tests"
 
-qmake6 "$ROOT/tests/ledger-app_tests.pro"
+find_qmake6() {
+    for cmd in qmake6 qmake-qt6 /usr/lib/qt6/bin/qmake /usr/lib64/qt6/bin/qmake; do
+        if command -v "$cmd" >/dev/null 2>&1; then
+            command -v "$cmd"
+            return 0
+        elif [ -x "$cmd" ]; then
+            echo "$cmd"
+            return 0
+        fi
+    done
+    return 1
+}
+
+QMAKE_BIN="$(find_qmake6)" || {
+    echo "Error: qmake6 not found." >&2
+    exit 1
+}
+
+mkdir -p "$TEST_BUILD_DIR"
+cd "$TEST_BUILD_DIR"
+
+rm -f "$TEST_BUILD_DIR/.qmake.stash"
+
+"$QMAKE_BIN" "$PROJECT_DIR/tests/ledger-app_tests.pro"
 make -j"$(nproc)"
-QT_QPA_PLATFORM=offscreen ./ledger-app_tests "$@"
+
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME="" DISPLAY= WAYLAND_DISPLAY= ./ledger-app_tests "$@"

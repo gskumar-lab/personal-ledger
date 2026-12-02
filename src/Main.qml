@@ -21,7 +21,6 @@ ApplicationWindow {
     Material.primary: theme.accent
     Material.foreground: theme.foreground
     Material.background: theme.panel
-    Material.roundedScale: theme.radius
 
     property bool helpVisible: false
     property string pendingAction

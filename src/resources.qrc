@@ -22,6 +22,7 @@
         <file alias="Style.js">Style.js</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/hi.json">i18n/hi.json</file>
+        <file alias="ledger-app.svg">../pkgbuild/ledger-app.svg</file>
         <file alias="skill/SKILL.md">skill/SKILL.md</file>
     </qresource>
 </RCC>

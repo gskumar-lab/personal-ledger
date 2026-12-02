@@ -4,6 +4,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -615,6 +618,27 @@ private slots:
 
         const QString remoteFile = gitOutput(remote.path(), {"show", branch + ":data.json"});
         QVERIFY(remoteFile.contains("Local"));
+    }
+
+    void qmlLoadsCleanly()
+    {
+        QTemporaryDir dir;
+        QQuickStyle::setStyle(QStringLiteral("Material"));
+
+        Translator translator(dir.path() + "/language", dir.path());
+        Theme theme(dir.path());
+        Settings settings;
+        Ledger ledger(dir.path());
+        GitSync sync(ledger.dataDirectory());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
+        engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
+        engine.rootContext()->setContextProperty(QStringLiteral("settings"), &settings);
+        engine.rootContext()->setContextProperty(QStringLiteral("ledger"), &ledger);
+        engine.rootContext()->setContextProperty(QStringLiteral("sync"), &sync);
+        engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
+        QVERIFY2(!engine.rootObjects().isEmpty(), "Main.qml failed to load");
     }
 
 private:

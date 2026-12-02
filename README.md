@@ -1,7 +1,7 @@
 # ledger-app
 
 The FinTUI ledger script (`~/.local/scripts/ledger-tui.sh`) as a
-keyboard-driven desktop app for Omarchy. It reads and writes the same
+keyboard-driven desktop app. It reads and writes the same
 `~/.fintui/data.json` as the shell script, so both can be used on the same
 data.
 
@@ -26,6 +26,96 @@ data.
   name, or newest.
 - Five text sizes, adjustable with `Ctrl +`, `Ctrl −`, and `Ctrl 0`, or from
   the `Aa` menu beside Sort; the choice is remembered between launches.
+
+## Easy Install (All Distributions)
+
+`./bin/install` automatically detects your distribution, installs any missing Qt 6
+build/runtime dependencies, builds `ledger-app`, creates the native package
+(`.pkg.tar.zst`, `.deb`, or `.rpm`), and installs the binary, launcher entry, and
+icon.
+
+### 1. Arch Linux / Omarchy / Manjaro / EndeavourOS
+```bash
+sudo pacman -S --needed git base-devel
+git clone <YOUR_REPO_URL>
+cd ledger-app
+./bin/install
+```
+<details>
+<summary>Manual dependency install & makepkg build</summary>
+
+```bash
+sudo pacman -S --needed base-devel qt6-base qt6-declarative qt6-wayland xdg-desktop-portal git
+cd pkgbuild && makepkg -fsi
+```
+</details>
+
+### 2. Debian / Ubuntu / Linux Mint / Pop!_OS
+Install `git` (if missing), clone the repo, and run `./bin/install`:
+```bash
+sudo apt-get update && sudo apt-get install -y git
+git clone <YOUR_REPO_URL>
+cd ledger-app
+./bin/install
+```
+`./bin/install` automatically installs missing Qt 6 development/QML packages
+(`g++`, `make`, `qmake6`, `qt6-base-dev`, `qt6-declarative-dev`,
+`qml6-module-qtquick`, `qml6-module-qtquick-window`, `qml6-module-qtquick-controls`,
+`qml6-module-qtquick-layouts`, `qml6-module-qtquick-templates`,
+`qml6-module-qtqml-models`, `qml6-module-qtqml-workerscript`, `libxkbcommon-dev`)
+before building and installing the `.deb` package.
+
+<details>
+<summary>Manual dependency install & .deb build</summary>
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  git g++ make qmake6 qt6-base-dev qt6-declarative-dev \
+  qml6-module-qtquick qml6-module-qtquick-window \
+  qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+  qml6-module-qtquick-templates qml6-module-qtqml-models \
+  qml6-module-qtqml-workerscript libxkbcommon-dev xdg-desktop-portal
+
+./debian/build-deb.sh
+sudo apt install -y --no-install-recommends ./build/ledger-app_*.deb
+# Or using debhelper: dpkg-buildpackage -us -uc -b
+```
+</details>
+
+### 3. Fedora / RHEL / CentOS / Rocky Linux / AlmaLinux
+```bash
+sudo dnf install -y git
+git clone <YOUR_REPO_URL>
+cd ledger-app
+./bin/install
+```
+<details>
+<summary>Manual dependency install & .rpm build</summary>
+
+```bash
+sudo dnf install -y gcc-c++ make rpm-build qt6-qtbase-devel qt6-qtdeclarative-devel git xdg-desktop-portal
+./rpm/build-rpm.sh
+sudo dnf install -y build/rpmbuild/RPMS/*/*.rpm
+```
+</details>
+
+### 4. openSUSE / SUSE
+```bash
+sudo zypper install -y git
+git clone <YOUR_REPO_URL>
+cd ledger-app
+./bin/install
+```
+<details>
+<summary>Manual dependency install & .rpm build</summary>
+
+```bash
+sudo zypper install -y gcc-c++ make rpm-build qt6-base-devel qt6-declarative-devel git xdg-desktop-portal
+./rpm/build-rpm.sh
+sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
+```
+</details>
 
 ## Shortcuts
 
@@ -52,16 +142,13 @@ data.
 | `?` | All shortcuts |
 | `Q` | Quit |
 
-## Build and install
+## Build and test
 
 ```sh
-bin/build
-bin/test
-bin/install
+./bin/build
+./bin/test
+./bin/install
 ```
-
-`bin/install` builds the Arch package and installs the app, its launcher entry,
-and its icon. The app then appears in the launcher (`Super + Space`).
 
 ## Command line
 
@@ -95,3 +182,7 @@ and external edits are picked up while the window is open.
 The autosync preference and text size are the only settings kept outside the
 data file, in `~/.config/ledger-app/ledger-app.ini` (or `$XDG_CONFIG_HOME`).
 The text size lives under `ui/textSize`.
+
+## License
+
+Licensed under the [MIT License](LICENSE).

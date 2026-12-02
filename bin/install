@@ -1,7 +1,133 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-"$ROOT/bin/build"
-cd "$ROOT/pkgbuild"
-exec makepkg -fsi "$@"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PKG_VER="0.4.0"
+
+# Detect distribution family
+distro=""
+distro_like=""
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    distro="${ID:-}"
+    distro_like="${ID_LIKE:-}"
+fi
+
+if [[ "$distro" == *"arch"* || "$distro_like" == *"arch"* || -f /etc/arch-release ]] && command -v makepkg >/dev/null 2>&1; then
+    echo "==> Arch-based distribution detected. Installing dependencies and package via makepkg..."
+    cd "$PROJECT_DIR/pkgbuild"
+    exec makepkg -fsi "$@"
+elif [[ "$distro" =~ ^(debian|ubuntu|linuxmint|pop|elementary|zorin|kali|neon)$ || "$distro_like" =~ (debian|ubuntu) || -f /etc/debian_version ]] && command -v dpkg-deb >/dev/null 2>&1; then
+    echo "==> Debian/Ubuntu/Mint-based distribution detected."
+    DEB_DEPS=(
+        g++
+        make
+        qmake6
+        qt6-base-dev
+        qt6-declarative-dev
+        qml6-module-qtquick
+        qml6-module-qtquick-window
+        qml6-module-qtquick-controls
+        qml6-module-qtquick-layouts
+        qml6-module-qtquick-templates
+        qml6-module-qtqml-models
+        qml6-module-qtqml-workerscript
+        libxkbcommon-dev
+        git
+    )
+    MISSING_DEPS=()
+    for pkg in "${DEB_DEPS[@]}"; do
+        if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+            MISSING_DEPS+=("$pkg")
+        fi
+    done
+    if [ "${#MISSING_DEPS[@]}" -gt 0 ]; then
+        echo "==> Installing missing build/runtime dependencies: ${MISSING_DEPS[*]}"
+        sudo apt-get update
+        sudo apt-get install -y "${MISSING_DEPS[@]}"
+    fi
+
+    echo "==> Building and installing .deb package..."
+    "$PROJECT_DIR/debian/build-deb.sh"
+    ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
+    if [ "$ARCH" = "x86_64" ]; then ARCH="amd64"; fi
+    DEB_FILE="$PROJECT_DIR/build/ledger-app_${PKG_VER}_${ARCH}.deb"
+    if [ -f "$DEB_FILE" ]; then
+        if command -v apt >/dev/null 2>&1; then
+            sudo apt install -y --no-install-recommends --reinstall "$DEB_FILE"
+        else
+            sudo dpkg -i "$DEB_FILE"
+        fi
+        echo "==> ledger-app Debian package installed successfully."
+    fi
+elif [[ "$distro" =~ ^(fedora|rhel|centos|rocky|almalinux)$ || "$distro_like" =~ (fedora|rhel) || -f /etc/fedora-release || -f /etc/redhat-release ]] && command -v dnf >/dev/null 2>&1; then
+    echo "==> Fedora/RHEL-based distribution detected."
+    RPM_DEPS=(
+        gcc-c++
+        make
+        rpm-build
+        qt6-qtbase-devel
+        qt6-qtdeclarative-devel
+        git
+    )
+    MISSING_DEPS=()
+    for pkg in "${RPM_DEPS[@]}"; do
+        if ! rpm -q "$pkg" >/dev/null 2>&1; then
+            MISSING_DEPS+=("$pkg")
+        fi
+    done
+    if [ "${#MISSING_DEPS[@]}" -gt 0 ]; then
+        echo "==> Installing missing build/runtime dependencies: ${MISSING_DEPS[*]}"
+        sudo dnf install -y "${MISSING_DEPS[@]}"
+    fi
+
+    echo "==> Building and installing RPM..."
+    "$PROJECT_DIR/rpm/build-rpm.sh"
+    RPM_FILE=$(find "$PROJECT_DIR/build/rpmbuild/RPMS" -name "*.rpm" 2>/dev/null | head -n 1)
+    if [ -n "$RPM_FILE" ]; then
+        sudo dnf install -y "$RPM_FILE"
+        echo "==> ledger-app RPM package installed successfully."
+    fi
+elif [[ "$distro" == *"suse"* || "$distro_like" == *"suse"* || -f /etc/SuSE-release ]] && command -v zypper >/dev/null 2>&1; then
+    echo "==> openSUSE/SUSE-based distribution detected."
+    SUSE_DEPS=(
+        gcc-c++
+        make
+        rpm-build
+        qt6-base-devel
+        qt6-declarative-devel
+        git
+    )
+    MISSING_DEPS=()
+    for pkg in "${SUSE_DEPS[@]}"; do
+        if ! rpm -q "$pkg" >/dev/null 2>&1; then
+            MISSING_DEPS+=("$pkg")
+        fi
+    done
+    if [ "${#MISSING_DEPS[@]}" -gt 0 ]; then
+        echo "==> Installing missing build/runtime dependencies: ${MISSING_DEPS[*]}"
+        sudo zypper install -y "${MISSING_DEPS[@]}"
+    fi
+
+    echo "==> Building and installing RPM..."
+    "$PROJECT_DIR/rpm/build-rpm.sh"
+    RPM_FILE=$(find "$PROJECT_DIR/build/rpmbuild/RPMS" -name "*.rpm" 2>/dev/null | head -n 1)
+    if [ -n "$RPM_FILE" ]; then
+        sudo zypper install -y --allow-unsigned-rpm "$RPM_FILE"
+        echo "==> ledger-app RPM package installed successfully."
+    fi
+else
+    echo "==> Building and installing ledger-app directly into system (/usr/local)..."
+    "$PROJECT_DIR/bin/build"
+    sudo install -Dm755 "$PROJECT_DIR/build/ledger-app" /usr/local/bin/ledger-app
+    sudo install -Dm644 "$PROJECT_DIR/LICENSE" /usr/local/share/licenses/ledger-app/LICENSE
+    sudo install -Dm644 "$PROJECT_DIR/pkgbuild/ledger-app.desktop" /usr/local/share/applications/ledger-app.desktop
+    sudo install -Dm644 "$PROJECT_DIR/pkgbuild/ledger-app.svg" /usr/local/share/icons/hicolor/scalable/apps/ledger-app.svg
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        sudo update-desktop-database /usr/local/share/applications 2>/dev/null || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        sudo gtk-update-icon-cache -f -t /usr/local/share/icons/hicolor 2>/dev/null || true
+    fi
+    echo "==> ledger-app installed successfully to /usr/local/bin/ledger-app"
+fi

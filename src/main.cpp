@@ -43,7 +43,8 @@ int main(int argc, char *argv[])
     // Matches the window to ledger-app.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
     app.setDesktopFileName(QStringLiteral("ledger-app"));
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("ledger-app")));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("ledger-app"),
+                                       QIcon(QStringLiteral(":/ledger-app.svg"))));
 
     QQuickStyle::setStyle(QStringLiteral("Material"));
 
