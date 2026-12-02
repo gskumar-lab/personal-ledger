@@ -19,6 +19,7 @@ struct Payment {
     double amount = 0;
     QString type = QStringLiteral("accept");
     QString desc;
+    bool initial = false;
 };
 
 // The original file stores amount as a string (jq takes it through tonumber)
@@ -107,6 +108,7 @@ struct Account {
             map.insert(QStringLiteral("amount"), payment.amount);
             map.insert(QStringLiteral("type"), payment.type);
             map.insert(QStringLiteral("desc"), payment.desc);
+            map.insert(QStringLiteral("initial"), payment.initial);
             list.append(map);
         }
         return list;
@@ -154,6 +156,7 @@ inline Account accountFromJson(const QJsonObject &object)
         if (payment.type.isEmpty())
             payment.type = QStringLiteral("accept");
         payment.desc = paymentObject.value(QStringLiteral("desc")).toString();
+        payment.initial = paymentObject.value(QStringLiteral("initial")).toBool(false);
         account.payments.append(payment);
     }
     return account;

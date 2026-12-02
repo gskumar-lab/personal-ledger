@@ -89,6 +89,14 @@ private slots:
         QCOMPARE(account.value("amount").toString(), QString("1500.50"));
         QCOMPARE(account.value("status").toString(), QString("pending"));
         QCOMPARE(account.value("info").toString(), QString("line one\nline two"));
+
+        const QVariantList payments = ledger.selected().value("payments").toList();
+        QCOMPARE(payments.size(), 1);
+        const QVariantMap first = payments.first().toMap();
+        QCOMPARE(first.value("amount").toDouble(), 1500.50);
+        QCOMPARE(first.value("type").toString(), QString("give"));
+        QCOMPARE(first.value("desc").toString(), QString("line one\nline two"));
+        QCOMPARE(first.value("initial").toBool(), true);
     }
 
     void rejectsBadInput()
@@ -126,7 +134,7 @@ private slots:
         const QVariantMap account = ledger.account(id);
         QCOMPARE(account.value("remaining").toDouble(), 0.0);
         QCOMPARE(account.value("status").toString(), QString("paid"));
-        QCOMPARE(account.value("payments").toList().size(), 2);
+        QCOMPARE(account.value("payments").toList().size(), 3);
         QCOMPARE(ledger.pendingCount(), 0);
         QCOMPARE(ledger.paidCount(), 1);
         QCOMPARE(ledger.toReceive(), 0.0);
@@ -168,28 +176,29 @@ private slots:
         QCOMPARE(ledger.logPayment(id, "accept", "60", "2026-11-02", "cash"), QString());
         QCOMPARE(ledger.paidCount(), 1);
 
-        // Removing the newer payment leaves the older one intact and puts
+        // Removing the newer payment leaves the earlier one intact and puts
         // the account back among the pending records.
-        QCOMPARE(ledger.removePayment(id, 1), QString());
+        QCOMPARE(ledger.removePayment(id, 2), QString());
         QVariantMap account = ledger.account(id);
         QCOMPARE(account.value("amountPaid").toDouble(), 40.0);
         QCOMPARE(account.value("remaining").toDouble(), 60.0);
         QCOMPARE(account.value("status").toString(), QString("pending"));
-        QCOMPARE(account.value("payments").toList().size(), 1);
+        QCOMPARE(account.value("payments").toList().size(), 2);
         QCOMPARE(ledger.pendingCount(), 1);
         QCOMPARE(ledger.paidCount(), 0);
 
         QVERIFY(!ledger.removePayment(id, 4).isEmpty());
-        QCOMPARE(ledger.account(id).value("payments").toList().size(), 1);
+        QCOMPARE(ledger.account(id).value("payments").toList().size(), 2);
 
-        QCOMPARE(ledger.removePayment(id, 0), QString());
+        QCOMPARE(ledger.removePayment(id, 1), QString());
         account = ledger.account(id);
         QCOMPARE(account.value("amountPaid").toDouble(), 0.0);
         QCOMPARE(account.value("remaining").toDouble(), 100.0);
-        QCOMPARE(account.value("payments").toList().size(), 0);
+        QCOMPARE(account.value("payments").toList().size(), 1);
 
+        // The opening payment from addAccount cannot be removed individually.
         QVERIFY(!ledger.removePayment(id, 0).isEmpty());
-        QCOMPARE(ledger.account(id).value("payments").toList().size(), 0);
+        QCOMPARE(ledger.account(id).value("payments").toList().size(), 1);
 
         QCOMPARE(ledger.deleteAccount(id), QString());
         QCOMPARE(ledger.pendingCount() + ledger.paidCount(), 0);
@@ -202,10 +211,15 @@ private slots:
         Ledger ledger(dir.path());
         QCOMPARE(ledger.addAccount("Landlord", "-1000", "", ""), QString());
         const QString id = ledger.selectedId();
+        const QVariantMap first = ledger.account(id).value("payments").toList().first().toMap();
+        QCOMPARE(first.value("type").toString(), QString("accept"));
+        QCOMPARE(first.value("amount").toDouble(), 1000.0);
+        QCOMPARE(first.value("initial").toBool(), true);
+
         QCOMPARE(ledger.logPayment(id, "give", "400", "2026-11-01", "bank"), QString());
         QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), -400.0);
 
-        QCOMPARE(ledger.removePayment(id, 0), QString());
+        QCOMPARE(ledger.removePayment(id, 1), QString());
         QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), 0.0);
         QCOMPARE(ledger.account(id).value("remaining").toDouble(), -1000.0);
         QCOMPARE(ledger.toPay(), 1000.0);
@@ -243,6 +257,9 @@ private slots:
 
         QCOMPARE(ledger.updateAccount(id, "Asha Rao", "250", "", "edited"), QString());
         QCOMPARE(ledger.account(id).value("name").toString(), QString("Asha Rao"));
+        const QVariantMap updatedFirst = ledger.account(id).value("payments").toList().first().toMap();
+        QCOMPARE(updatedFirst.value("amount").toDouble(), 250.0);
+        QCOMPARE(updatedFirst.value("desc").toString(), QString("edited"));
         ledger.undo();
         QCOMPARE(ledger.account(id).value("name").toString(), QString("Asha"));
         ledger.undo();
@@ -287,16 +304,19 @@ private slots:
         QVERIFY(csvFile.open(QIODevice::ReadOnly));
         const QString csv = QString::fromUtf8(csvFile.readAll());
         const QStringList lines = csv.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        QCOMPARE(lines.size(), 3);
+        QCOMPARE(lines.size(), 4);
         QCOMPARE(lines.first(),
                  QString("\"Account ID\",\"Name\",\"Payment Date\",\"Type\",\"Amount\",\"Description\",\"Account Remaining\",\"Account Status\""));
         QVERIFY(lines.at(1).contains("\"Asha\""));
-        QVERIFY(lines.at(1).contains("\"accept\""));
-        QVERIFY(lines.at(1).contains("400"));
-        QVERIFY(lines.at(1).contains("\"part 1\""));
-        QVERIFY(lines.at(2).contains("\"give\""));
-        QVERIFY(lines.at(2).contains("100"));
-        QVERIFY(lines.at(2).contains("700"));
+        QVERIFY(lines.at(1).contains("\"give\""));
+        QVERIFY(lines.at(1).contains("1000"));
+        QVERIFY(lines.at(1).contains("\"rent\""));
+        QVERIFY(lines.at(2).contains("\"accept\""));
+        QVERIFY(lines.at(2).contains("400"));
+        QVERIFY(lines.at(2).contains("\"part 1\""));
+        QVERIFY(lines.at(3).contains("\"give\""));
+        QVERIFY(lines.at(3).contains("100"));
+        QVERIFY(lines.at(3).contains("700"));
 
         const QString pdfPath = dir.path() + "/statement.pdf";
         QCOMPARE(ledger.exportPdf(pdfPath), QString());

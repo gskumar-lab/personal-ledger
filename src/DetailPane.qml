@@ -254,6 +254,7 @@ Rectangle {
                                 font.pixelSize: Style.fs(13)
                             }
                             FlatButton {
+                                visible: modelData.initial !== true
                                 text: qsTr("Remove")
                                 danger: true
                                 implicitHeight: Style.dp(24)

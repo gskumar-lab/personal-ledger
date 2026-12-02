@@ -435,12 +435,25 @@ QString Ledger::addAccount(const QString &name, const QString &amount, const QSt
     while (indexOf(id) >= 0)
         id = QString::number(id.toLongLong() + 1);
 
+    QJsonObject initialPayment;
+    initialPayment.insert(QStringLiteral("date"),
+                          QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")));
+    initialPayment.insert(QStringLiteral("amount"), std::abs(value));
+    initialPayment.insert(QStringLiteral("type"),
+                          value > 0 ? QStringLiteral("give") : QStringLiteral("accept"));
+    initialPayment.insert(QStringLiteral("desc"),
+                          info.trimmed().isEmpty() ? tr("Initial balance") : info.trimmed());
+    initialPayment.insert(QStringLiteral("initial"), true);
+
+    QJsonArray payments;
+    payments.append(initialPayment);
+
     QJsonObject object;
     object.insert(QStringLiteral("id"), id);
     object.insert(QStringLiteral("name"), trimmedName);
     object.insert(QStringLiteral("amount"), amountToText(value));
     object.insert(QStringLiteral("amount_paid"), 0);
-    object.insert(QStringLiteral("payments"), QJsonArray());
+    object.insert(QStringLiteral("payments"), payments);
     object.insert(QStringLiteral("due_date"), trimmedDue);
     object.insert(QStringLiteral("info"), info);
     object.insert(QStringLiteral("status"), QStringLiteral("pending"));
@@ -495,6 +508,23 @@ QString Ledger::updateAccount(const QString &id, const QString &name, const QStr
     object.insert(QStringLiteral("amount"), amountToText(value));
     object.insert(QStringLiteral("due_date"), trimmedDue);
     object.insert(QStringLiteral("info"), info);
+
+    QJsonArray payments = object.value(QStringLiteral("payments")).toArray();
+    if (!payments.isEmpty() && payments.at(0).toObject().value(QStringLiteral("initial")).toBool(false)) {
+        QJsonObject first = payments.at(0).toObject();
+        first.insert(QStringLiteral("amount"), std::abs(value));
+        first.insert(QStringLiteral("type"),
+                     value > 0 ? QStringLiteral("give") : QStringLiteral("accept"));
+        first.insert(QStringLiteral("desc"),
+                     info.trimmed().isEmpty() ? tr("Initial balance") : info.trimmed());
+        payments.replace(0, first);
+        object.insert(QStringLiteral("payments"), payments);
+    }
+
+    const double paid = ledgerNumber(object.value(QStringLiteral("amount_paid")));
+    const bool settled = std::abs(value - paid) < 0.005;
+    object.insert(QStringLiteral("status"), settled ? QStringLiteral("paid")
+                                                    : QStringLiteral("pending"));
     m_accounts.replace(index, object);
 
     QString saveError;
@@ -639,6 +669,8 @@ QString Ledger::removePayment(const QString &id, int paymentIndex)
         return tr("That payment no longer exists.");
 
     const QJsonObject payment = payments.at(paymentIndex).toObject();
+    if (payment.value(QStringLiteral("initial")).toBool(false))
+        return tr("The initial payment cannot be removed. Edit or delete the account instead.");
     const double value = ledgerNumber(payment.value(QStringLiteral("amount")));
     const bool received = payment.value(QStringLiteral("type")).toString() != QLatin1String("give");
     const double total = ledgerNumber(object.value(QStringLiteral("amount")));

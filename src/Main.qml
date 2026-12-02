@@ -124,6 +124,10 @@ ApplicationWindow {
         if (paymentIndex < 0 || paymentIndex >= payments.length)
             return;
         var payment = payments[paymentIndex];
+        if (payment.initial === true) {
+            ledger.setNotice(qsTr("The initial payment cannot be removed. Edit or delete the account instead."), "error");
+            return;
+        }
         pendingAction = "removePayment";
         pendingId = account.id;
         pendingPaymentIndex = paymentIndex;
@@ -144,7 +148,7 @@ ApplicationWindow {
         if (!ledger.hasSelection)
             return;
         var payments = ledger.selected.payments || [];
-        if (payments.length === 0) {
+        if (payments.length === 0 || payments[payments.length - 1].initial === true) {
             ledger.setNotice(qsTr("This record has no payments to remove."), "error");
             return;
         }
