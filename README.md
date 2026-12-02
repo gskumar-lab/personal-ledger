@@ -37,8 +37,8 @@ icon.
 ### 1. Arch Linux / Omarchy / Manjaro / EndeavourOS
 ```bash
 sudo pacman -S --needed git base-devel
-git clone <YOUR_REPO_URL>
-cd ledger-app
+git clone https://github.com/gskumar-lab/personal-ledger.git
+cd personal-ledger
 ./bin/install
 ```
 <details>
@@ -54,8 +54,8 @@ cd pkgbuild && makepkg -fsi
 Install `git` (if missing), clone the repo, and run `./bin/install`:
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone <YOUR_REPO_URL>
-cd ledger-app
+git clone https://github.com/gskumar-lab/personal-ledger.git
+cd personal-ledger
 ./bin/install
 ```
 `./bin/install` automatically installs missing Qt 6 development/QML packages
@@ -86,8 +86,8 @@ sudo apt install -y --no-install-recommends ./build/ledger-app_*.deb
 ### 3. Fedora / RHEL / CentOS / Rocky Linux / AlmaLinux
 ```bash
 sudo dnf install -y git
-git clone <YOUR_REPO_URL>
-cd ledger-app
+git clone https://github.com/gskumar-lab/personal-ledger.git
+cd personal-ledger
 ./bin/install
 ```
 <details>
@@ -103,8 +103,8 @@ sudo dnf install -y build/rpmbuild/RPMS/*/*.rpm
 ### 4. openSUSE / SUSE
 ```bash
 sudo zypper install -y git
-git clone <YOUR_REPO_URL>
-cd ledger-app
+git clone https://github.com/gskumar-lab/personal-ledger.git
+cd personal-ledger
 ./bin/install
 ```
 <details>

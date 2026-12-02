@@ -1,9 +1,10 @@
 Name:           ledger-app
-Version:        0.4.0
+Version:        0.4.1
 Release:        1%{?dist}
 Summary:        Track who owes you and who you owe, in the FinTUI ledger
 
 License:        MIT
+URL:            https://github.com/gskumar-lab/personal-ledger
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  gcc-c++
@@ -44,5 +45,8 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Wed Dec 02 2026 SanthoshKumar G <gskumar25792@gmail.com> - 0.4.1-1
+- Bump version to 0.4.1 for cross-distro release
+
 * Wed Dec 02 2026 SanthoshKumar G <gskumar25792@gmail.com> - 0.4.0-1
 - Add cross-distribution packaging and Qt 6.2/6.4 compatibility fixes
