@@ -148,8 +148,12 @@ ApplicationWindow {
         if (!ledger.hasSelection)
             return;
         var payments = ledger.selected.payments || [];
-        if (payments.length === 0 || payments[payments.length - 1].initial === true) {
+        if (payments.length === 0) {
             ledger.setNotice(qsTr("This record has no payments to remove."), "error");
+            return;
+        }
+        if (payments[payments.length - 1].initial === true) {
+            ledger.setNotice(qsTr("The initial payment cannot be removed. Edit or delete the account instead."), "error");
             return;
         }
         askRemovePayment(ledger.selected, payments.length - 1);

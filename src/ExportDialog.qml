@@ -142,7 +142,11 @@ Dialog {
                 Field {
                     id: pathField
                     Layout.fillWidth: true
-                    placeholderText: dialog.format === "pdf" ? qsTr("/home/you/statement.pdf") : qsTr("/home/you/ledger.csv")
+                    placeholderText: dialog.format === "pdf"
+                        ? qsTr("/home/you/statement.pdf")
+                        : dialog.format === "payments"
+                            ? qsTr("/home/you/payments.csv")
+                            : qsTr("/home/you/ledger.csv")
                     onTextEdited: dialog.customPath = true
                     onAccepted: dialog.save()
                 }

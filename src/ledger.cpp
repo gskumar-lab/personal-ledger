@@ -940,7 +940,7 @@ QString Ledger::exportPdf(const QString &path) const
                          formatMoneyHtml(currency(), account.amountPaid).toHtmlEscaped(),
                          formatMoneyHtml(currency(), account.remaining()).toHtmlEscaped(),
                          account.dueDate.toHtmlEscaped(),
-                         account.status.toHtmlEscaped(),
+                         (account.settled() ? tr("Settled") : tr("Pending")).toHtmlEscaped(),
                          account.info.toHtmlEscaped());
     }
     if (m_accounts.isEmpty()) {
