@@ -94,8 +94,10 @@ public:
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE QString exportCsv(const QString &path) const;
-    Q_INVOKABLE QString defaultExportPath() const;
-    Q_INVOKABLE void chooseExportPath();
+    Q_INVOKABLE QString exportPaymentsCsv(const QString &path) const;
+    Q_INVOKABLE QString exportPdf(const QString &path) const;
+    Q_INVOKABLE QString defaultExportPath(const QString &format = QStringLiteral("csv")) const;
+    Q_INVOKABLE void chooseExportPath(const QString &format = QStringLiteral("csv"));
     Q_INVOKABLE QString whatsappMessage(const QString &id) const;
     Q_INVOKABLE QString openWhatsapp(const QString &id, const QString &phone);
     Q_INVOKABLE void undo();

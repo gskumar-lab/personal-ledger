@@ -4,13 +4,15 @@ import QtQuick.Layouts
 import "Style.js" as Style
 
 // Export asks the portal for a location, but keeps a plain path field so the
-// CSV can still be written when no portal is running.
+// file can still be written when no portal is running.
 Dialog {
     id: dialog
 
+    property string format: "csv"
     property string errorText
+    property bool customPath: false
 
-    width: Math.min(Style.dp(560), Overlay.overlay.width - 48)
+    width: Math.min(Style.dp(580), Overlay.overlay.width - 48)
     padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
@@ -19,8 +21,26 @@ Dialog {
 
     signal nothing()
 
+    function setFormat(nextFormat) {
+        if (dialog.format === nextFormat)
+            return;
+        dialog.format = nextFormat;
+        dialog.errorText = "";
+        if (!dialog.customPath) {
+            pathField.text = ledger.defaultExportPath(nextFormat);
+        } else {
+            var current = pathField.text.trim();
+            if (current.length > 0) {
+                var ext = nextFormat === "pdf" ? ".pdf" : ".csv";
+                pathField.text = current.replace(/\.(csv|pdf)$/i, "") + ext;
+            }
+        }
+    }
+
     function openDialog() {
-        pathField.text = ledger.defaultExportPath();
+        dialog.format = "csv";
+        dialog.customPath = false;
+        pathField.text = ledger.defaultExportPath(dialog.format);
         errorText = "";
         open();
     }
@@ -33,6 +53,7 @@ Dialog {
     Connections {
         target: ledger
         function onExportPathChosen(path) {
+            dialog.customPath = true;
             pathField.text = path;
         }
     }
@@ -51,7 +72,7 @@ Dialog {
         spacing: 14
 
         Text {
-            text: qsTr("Export to CSV")
+            text: qsTr("Export ledger")
             color: theme.foreground
             font.pixelSize: Style.fs(20)
             font.bold: true
@@ -60,11 +81,49 @@ Dialog {
         }
 
         Text {
-            text: qsTr("One row per record, with its payments summarized in the totals.")
+            text: dialog.format === "pdf"
+                ? qsTr("Printable statement with totals, balances, and payment history.")
+                : dialog.format === "payments"
+                    ? qsTr("One row per payment across all records, with dates and notes.")
+                    : qsTr("One row per record, with its payments summarized in the totals.")
             color: theme.muted
             font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
             Layout.fillWidth: true
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+            Text {
+                text: qsTr("FORMAT")
+                color: theme.muted
+                font.pixelSize: Style.fs(11)
+                font.bold: true
+                font.letterSpacing: 0.8
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ChoiceButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Summary CSV")
+                    active: dialog.format === "csv"
+                    onClicked: dialog.setFormat("csv")
+                }
+                ChoiceButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Payments CSV")
+                    active: dialog.format === "payments"
+                    onClicked: dialog.setFormat("payments")
+                }
+                ChoiceButton {
+                    Layout.fillWidth: true
+                    text: qsTr("PDF Statement")
+                    active: dialog.format === "pdf"
+                    onClicked: dialog.setFormat("pdf")
+                }
+            }
         }
 
         ColumnLayout {
@@ -83,12 +142,13 @@ Dialog {
                 Field {
                     id: pathField
                     Layout.fillWidth: true
-                    placeholderText: qsTr("/home/you/ledger.csv")
+                    placeholderText: dialog.format === "pdf" ? qsTr("/home/you/statement.pdf") : qsTr("/home/you/ledger.csv")
+                    onTextEdited: dialog.customPath = true
                     onAccepted: dialog.save()
                 }
                 FlatButton {
                     text: qsTr("Browse…")
-                    onClicked: ledger.chooseExportPath()
+                    onClicked: ledger.chooseExportPath(dialog.format)
                 }
             }
         }
@@ -119,7 +179,9 @@ Dialog {
 
     function save() {
         errorText = "";
-        var error = ledger.exportCsv(pathField.text);
+        var error = dialog.format === "pdf" ? ledger.exportPdf(pathField.text)
+                  : dialog.format === "payments" ? ledger.exportPaymentsCsv(pathField.text)
+                                                 : ledger.exportCsv(pathField.text);
         if (error.length > 0) {
             errorText = error;
             return;

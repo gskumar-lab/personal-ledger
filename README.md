@@ -21,7 +21,7 @@ data.
 - A WhatsApp reminder with the same message the TUI sends.
 - Git sync after every change, with an autosync toggle in the Git panel, plus
   manual sync and conflict resolution.
-- CSV export with the TUI's columns.
+- Export to **Summary CSV**, **Detailed Payments CSV**, and printable **PDF Statement** (`X`).
 - Undo and redo, live search, and sorting by due date, remaining balance,
   name, or newest.
 - Five text sizes, adjustable with `Ctrl +`, `Ctrl −`, and `Ctrl 0`, or from
@@ -133,7 +133,7 @@ sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
 | `/` | Search |
 | `1` `2` `3` | Pending, settled, all |
 | `G` | Git sync |
-| `X` | Export CSV |
+| `X` | Export ledger (Summary CSV, Payments CSV, PDF Statement) |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |
 | `Ctrl +` / `Ctrl −` | Larger or smaller text |
@@ -157,14 +157,17 @@ The same binary works without a display, for agents and scripts:
 ```sh
 ledger-app check --json
 ledger-app export --csv ~/ledger.csv --json
+ledger-app export --payments-csv ~/payments.csv --json
+ledger-app export --pdf ~/statement.pdf --json
 ledger-app skill install
 ledger-app open
 ```
 
 `check` validates the data file and prints the totals and reminders. `export`
-writes the CSV. `skill install` installs a short skill that teaches an agent
-these commands. Both commands exit 0 on success and 1 on failure, with the
-reason on stderr.
+writes a summary CSV (`--csv`), per-payment transactions CSV (`--payments-csv`),
+or printable PDF statement (`--pdf`). `skill install` installs a short skill
+that teaches an agent these commands. Both commands exit 0 on success and 1 on
+failure, with the reason on stderr.
 
 ## Languages
 

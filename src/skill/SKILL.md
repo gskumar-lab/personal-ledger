@@ -19,10 +19,14 @@ exit 1 means it did not, with the reason on stderr.
 
 ```sh
 ledger-app export --csv /path/to/ledger.csv --json
+ledger-app export --payments-csv /path/to/payments.csv --json
+ledger-app export --pdf /path/to/statement.pdf --json
 ```
 
-Columns are ID, Name, Total Amount, Amount Paid, Remaining, Due Date, Status,
-Info. Exit 0 on success, 1 on failure.
+`--csv` writes one summary row per account (`ID, Name, Total Amount, Amount Paid, Remaining, Due Date, Status, Info`).
+`--payments-csv` writes one row per payment (`Account ID, Name, Payment Date, Type, Amount, Description, Account Remaining, Account Status`).
+`--pdf` writes a printable statement with totals, accounts, and payment history.
+Exit 0 on success, 1 on failure.
 
 ## Open the window
 

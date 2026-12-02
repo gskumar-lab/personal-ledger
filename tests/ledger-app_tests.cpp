@@ -272,6 +272,41 @@ private slots:
         QVERIFY(lines.last().contains("-500"));
     }
 
+    void exportsPaymentsCsvAndPdfStatement()
+    {
+        QTemporaryDir dir;
+        Ledger ledger(dir.path());
+        QCOMPARE(ledger.addAccount("Asha", "1000", "2026-12-01", "rent"), QString());
+        const QString ashaId = ledger.selectedId();
+        QCOMPARE(ledger.logPayment(ashaId, "accept", "400", "2026-11-20", "part 1"), QString());
+        QCOMPARE(ledger.logPayment(ashaId, "give", "100", "2026-11-22", "refund"), QString());
+
+        const QString paymentsPath = dir.path() + "/payments.csv";
+        QCOMPARE(ledger.exportPaymentsCsv(paymentsPath), QString());
+        QFile csvFile(paymentsPath);
+        QVERIFY(csvFile.open(QIODevice::ReadOnly));
+        const QString csv = QString::fromUtf8(csvFile.readAll());
+        const QStringList lines = csv.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QCOMPARE(lines.size(), 3);
+        QCOMPARE(lines.first(),
+                 QString("\"Account ID\",\"Name\",\"Payment Date\",\"Type\",\"Amount\",\"Description\",\"Account Remaining\",\"Account Status\""));
+        QVERIFY(lines.at(1).contains("\"Asha\""));
+        QVERIFY(lines.at(1).contains("\"accept\""));
+        QVERIFY(lines.at(1).contains("400"));
+        QVERIFY(lines.at(1).contains("\"part 1\""));
+        QVERIFY(lines.at(2).contains("\"give\""));
+        QVERIFY(lines.at(2).contains("100"));
+        QVERIFY(lines.at(2).contains("700"));
+
+        const QString pdfPath = dir.path() + "/statement.pdf";
+        QCOMPARE(ledger.exportPdf(pdfPath), QString());
+        QFile pdfFile(pdfPath);
+        QVERIFY(pdfFile.open(QIODevice::ReadOnly));
+        const QByteArray pdfBytes = pdfFile.readAll();
+        QVERIFY(pdfBytes.startsWith("%PDF-"));
+        QVERIFY(pdfBytes.size() > 500);
+    }
+
     void remindersCoverOverdueAndSoon()
     {
         QTemporaryDir dir;

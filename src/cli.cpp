@@ -30,8 +30,8 @@ void printUsage()
              "  ledger-app                 open the window\n"
              "  ledger-app open            open the window\n"
              "  ledger-app check [--json]  validate the data file and print totals\n"
-             "  ledger-app export --csv PATH [--json]\n"
-             "                             write the ledger to a CSV file\n"
+             "  ledger-app export [--csv PATH | --payments-csv PATH | --pdf PATH] [--json]\n"
+             "                             write the ledger to CSV or PDF\n"
              "  ledger-app skill install [--json]\n"
              "                             install the agent skill\n"
              "  ledger-app --version       print the version\n"
@@ -91,17 +91,32 @@ int check(const QStringList &arguments)
     return 0;
 }
 
-int exportCsv(const QStringList &arguments)
+int exportFile(const QStringList &arguments)
 {
     const bool json = arguments.contains(QStringLiteral("--json"));
+    QString format = QStringLiteral("csv");
     QString path;
-    const int flag = arguments.indexOf(QStringLiteral("--csv"));
-    if (flag >= 0 && flag + 1 < arguments.size())
-        path = arguments.at(flag + 1);
+
+    auto readFlagPath = [&](const QString &flagName, const QString &mode) {
+        const int flag = arguments.indexOf(flagName);
+        if (flag >= 0) {
+            format = mode;
+            if (flag + 1 < arguments.size())
+                path = arguments.at(flag + 1);
+            return true;
+        }
+        return false;
+    };
+
+    if (!readFlagPath(QStringLiteral("--payments-csv"), QStringLiteral("payments"))
+        && !readFlagPath(QStringLiteral("--pdf"), QStringLiteral("pdf"))) {
+        readFlagPath(QStringLiteral("--csv"), QStringLiteral("csv"));
+    }
+
     if (path.isEmpty() && arguments.size() > 1 && !arguments.at(1).startsWith(QLatin1Char('-')))
         path = arguments.at(1);
     if (path.isEmpty()) {
-        err() << "ledger-app: export needs --csv PATH\n";
+        err() << "ledger-app: export needs --csv PATH, --payments-csv PATH, or --pdf PATH\n";
         err().flush();
         return 2;
     }
@@ -113,7 +128,9 @@ int exportCsv(const QStringList &arguments)
         return 1;
     }
 
-    const QString error = ledger.exportCsv(path);
+    const QString error = format == QLatin1String("pdf") ? ledger.exportPdf(path)
+                        : format == QLatin1String("payments") ? ledger.exportPaymentsCsv(path)
+                                                              : ledger.exportCsv(path);
     if (!error.isEmpty()) {
         err() << error << "\n";
         err().flush();
@@ -130,6 +147,7 @@ int exportCsv(const QStringList &arguments)
     if (json) {
         QJsonObject object;
         object.insert(QStringLiteral("ok"), true);
+        object.insert(QStringLiteral("format"), format);
         object.insert(QStringLiteral("path"), path);
         object.insert(QStringLiteral("accounts"), ledger.pendingCount() + ledger.paidCount());
         out() << QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Indented));
@@ -200,7 +218,7 @@ int runCli(const QStringList &arguments)
     if (command == QLatin1String("check") || command == QLatin1String("summary"))
         return check(arguments.mid(1));
     if (command == QLatin1String("export"))
-        return exportCsv(arguments.mid(1));
+        return exportFile(arguments.mid(1));
     if (command == QLatin1String("skill")) {
         if (arguments.size() > 2 && arguments.at(2) == QLatin1String("install"))
             return installSkill(arguments.mid(2));

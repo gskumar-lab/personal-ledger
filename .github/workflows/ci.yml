@@ -68,7 +68,11 @@ jobs:
           sudo apt-get update
           DEB_PATH=$(ls ledger-app_*.deb)
           sudo apt-get install -y --no-install-recommends "./$DEB_PATH"
-          HOME=$(mktemp -d) /usr/bin/ledger-app check --json > /dev/null
+          TMP_HOME=$(mktemp -d)
+          HOME="$TMP_HOME" /usr/bin/ledger-app check --json > /dev/null
+          HOME="$TMP_HOME" /usr/bin/ledger-app export --payments-csv "$TMP_HOME/payments.csv" --json > /dev/null
+          HOME="$TMP_HOME" /usr/bin/ledger-app export --pdf "$TMP_HOME/statement.pdf" --json > /dev/null
+          head -c 5 "$TMP_HOME/statement.pdf" | grep -q "%PDF-"
           set +e
           HOME=$(mktemp -d) QT_QPA_PLATFORM=offscreen timeout 3 /usr/bin/ledger-app
           rc=$?

@@ -7,11 +7,16 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
+#include <QPageLayout>
+#include <QPageSize>
+#include <QPdfWriter>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTextDocument>
 #include <QUrl>
 
 #include <algorithm>
@@ -717,25 +722,55 @@ void Ledger::redo()
     setNotice(tr("Redone."), QStringLiteral("info"));
 }
 
-QString Ledger::defaultExportPath() const
-{
-    return QDir::homePath() + QStringLiteral("/fintui_export_")
-           + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))
-           + QStringLiteral(".csv");
-}
+namespace {
 
-QString Ledger::exportCsv(const QString &path) const
+QString resolveExportTarget(const QString &path, const QString &emptyPrompt, QString *error)
 {
-    if (path.trimmed().isEmpty())
-        return tr("Choose where to save the CSV file.");
+    if (path.trimmed().isEmpty()) {
+        if (error)
+            *error = emptyPrompt;
+        return {};
+    }
 
     QString target = path.trimmed();
     if (target.startsWith(QLatin1Char('~')))
         target = QDir::homePath() + target.mid(1);
 
     const QFileInfo info(target);
-    if (!info.absoluteDir().exists())
-        return tr("The folder %1 does not exist.").arg(info.absolutePath());
+    if (!info.absoluteDir().exists()) {
+        if (error)
+            *error = QObject::tr("The folder %1 does not exist.").arg(info.absolutePath());
+        return {};
+    }
+    return target;
+}
+
+QString formatMoneyHtml(const QString &currency, double value)
+{
+    const double absValue = std::abs(value);
+    const int decimals = std::abs(absValue - std::round(absValue)) < 0.005 ? 0 : 2;
+    const QString formatted = currency + QLocale().toString(absValue, 'f', decimals);
+    return value < 0 ? QStringLiteral("−") + formatted : formatted;
+}
+
+} // namespace
+
+QString Ledger::defaultExportPath(const QString &format) const
+{
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    if (format == QLatin1String("payments"))
+        return QDir::homePath() + QStringLiteral("/fintui_payments_") + stamp + QStringLiteral(".csv");
+    if (format == QLatin1String("pdf"))
+        return QDir::homePath() + QStringLiteral("/fintui_statement_") + stamp + QStringLiteral(".pdf");
+    return QDir::homePath() + QStringLiteral("/fintui_export_") + stamp + QStringLiteral(".csv");
+}
+
+QString Ledger::exportCsv(const QString &path) const
+{
+    QString error;
+    const QString target = resolveExportTarget(path, tr("Choose where to save the CSV file."), &error);
+    if (target.isEmpty())
+        return error;
 
     QSaveFile file(target);
     if (!file.open(QIODevice::WriteOnly))
@@ -772,14 +807,170 @@ QString Ledger::exportCsv(const QString &path) const
     return {};
 }
 
-void Ledger::chooseExportPath()
+QString Ledger::exportPaymentsCsv(const QString &path) const
+{
+    QString error;
+    const QString target = resolveExportTarget(path, tr("Choose where to save the CSV file."), &error);
+    if (target.isEmpty())
+        return error;
+
+    QSaveFile file(target);
+    if (!file.open(QIODevice::WriteOnly))
+        return tr("Could not write %1.").arg(target);
+
+    QByteArray out;
+    out += "\"Account ID\",\"Name\",\"Payment Date\",\"Type\",\"Amount\",\"Description\",\"Account Remaining\",\"Account Status\"\n";
+    for (const auto &value : m_accounts) {
+        const Account account = accountFromJson(value.toObject());
+        for (const auto &payment : account.payments) {
+            const QStringList fields{
+                csvField(account.id),
+                csvField(account.name),
+                csvField(payment.date),
+                csvField(payment.type),
+                csvField(QVariant(payment.amount)),
+                csvField(payment.desc),
+                csvField(QVariant(account.remaining())),
+                csvField(account.status),
+            };
+            out += fields.join(QLatin1Char(',')).toUtf8() + '\n';
+        }
+    }
+
+    if (file.write(out) != out.size() || !file.commit())
+        return tr("Could not write %1.").arg(target);
+    return {};
+}
+
+QString Ledger::exportPdf(const QString &path) const
+{
+    QString error;
+    const QString target = resolveExportTarget(path, tr("Choose where to save the PDF file."), &error);
+    if (target.isEmpty())
+        return error;
+
+    QSaveFile file(target);
+    if (!file.open(QIODevice::WriteOnly))
+        return tr("Could not write %1.").arg(target);
+
+    QString html;
+    html += QStringLiteral(
+        "<html><head><style>"
+        "body { font-family: sans-serif; font-size: 9pt; color: #1f2328; }"
+        "h1 { font-size: 16pt; margin: 0 0 4px 0; }"
+        "h2 { font-size: 11pt; margin: 16px 0 6px 0; border-bottom: 1px solid #d0d7de; padding-bottom: 3px; }"
+        ".meta { color: #57606a; font-size: 8.5pt; margin-bottom: 12px; }"
+        "table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }"
+        "th, td { border: 1px solid #d0d7de; padding: 5px 6px; text-align: left; vertical-align: top; }"
+        "th { background: #f6f8fa; font-weight: bold; }"
+        ".num { text-align: right; white-space: nowrap; }"
+        ".summary td { width: 25%; background: #f6f8fa; }"
+        "</style></head><body>");
+
+    html += QStringLiteral("<h1>%1</h1>").arg(tr("Ledger Statement").toHtmlEscaped());
+    html += QStringLiteral("<div class='meta'>%1</div>")
+                .arg(tr("Generated %1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")))
+                         .toHtmlEscaped());
+
+    html += QStringLiteral(
+                "<table class='summary'><tr>"
+                "<td><b>%1</b><br/>%2</td>"
+                "<td><b>%3</b><br/>%4</td>"
+                "<td><b>%5</b><br/>%6</td>"
+                "<td><b>%7</b><br/>%8</td>"
+                "</tr></table>")
+                .arg(tr("To receive").toHtmlEscaped(), formatMoneyHtml(currency(), m_toReceive).toHtmlEscaped(),
+                     tr("To pay").toHtmlEscaped(), formatMoneyHtml(currency(), m_toPay).toHtmlEscaped(),
+                     tr("Pending").toHtmlEscaped(), QString::number(m_pendingCount),
+                     tr("Settled").toHtmlEscaped(), QString::number(m_paidCount));
+
+    html += QStringLiteral("<h2>%1</h2>").arg(tr("Accounts").toHtmlEscaped());
+    html += QStringLiteral(
+                "<table><thead><tr>"
+                "<th>%1</th><th>%2</th><th class='num'>%3</th><th class='num'>%4</th>"
+                "<th class='num'>%5</th><th>%6</th><th>%7</th><th>%8</th>"
+                "</tr></thead><tbody>")
+                .arg(tr("ID").toHtmlEscaped(), tr("Name").toHtmlEscaped(),
+                     tr("Total").toHtmlEscaped(), tr("Paid").toHtmlEscaped(),
+                     tr("Remaining").toHtmlEscaped(), tr("Due Date").toHtmlEscaped(),
+                     tr("Status").toHtmlEscaped(), tr("Notes").toHtmlEscaped());
+
+    int paymentCount = 0;
+    for (const auto &value : m_accounts) {
+        const Account account = accountFromJson(value.toObject());
+        paymentCount += account.payments.size();
+        html += QStringLiteral(
+                    "<tr><td>%1</td><td>%2</td><td class='num'>%3</td><td class='num'>%4</td>"
+                    "<td class='num'>%5</td><td>%6</td><td>%7</td><td>%8</td></tr>")
+                    .arg(account.id.toHtmlEscaped(),
+                         account.name.toHtmlEscaped(),
+                         formatMoneyHtml(currency(), account.amount).toHtmlEscaped(),
+                         formatMoneyHtml(currency(), account.amountPaid).toHtmlEscaped(),
+                         formatMoneyHtml(currency(), account.remaining()).toHtmlEscaped(),
+                         account.dueDate.toHtmlEscaped(),
+                         account.status.toHtmlEscaped(),
+                         account.info.toHtmlEscaped());
+    }
+    if (m_accounts.isEmpty()) {
+        html += QStringLiteral("<tr><td colspan='8'>%1</td></tr>").arg(tr("No accounts recorded.").toHtmlEscaped());
+    }
+    html += QStringLiteral("</tbody></table>");
+
+    if (paymentCount > 0) {
+        html += QStringLiteral("<h2>%1</h2>").arg(tr("Payment History").toHtmlEscaped());
+        html += QStringLiteral(
+                    "<table><thead><tr>"
+                    "<th>%1</th><th>%2</th><th>%3</th><th class='num'>%4</th><th>%5</th>"
+                    "</tr></thead><tbody>")
+                    .arg(tr("Account").toHtmlEscaped(), tr("Date").toHtmlEscaped(),
+                         tr("Type").toHtmlEscaped(), tr("Amount").toHtmlEscaped(),
+                         tr("Description").toHtmlEscaped());
+        for (const auto &value : m_accounts) {
+            const Account account = accountFromJson(value.toObject());
+            for (const auto &payment : account.payments) {
+                const QString typeLabel = payment.type == QLatin1String("give") ? tr("Given") : tr("Received");
+                html += QStringLiteral(
+                            "<tr><td>%1</td><td>%2</td><td>%3</td><td class='num'>%4</td><td>%5</td></tr>")
+                            .arg(account.name.toHtmlEscaped(),
+                                 payment.date.toHtmlEscaped(),
+                                 typeLabel.toHtmlEscaped(),
+                                 formatMoneyHtml(currency(), payment.amount).toHtmlEscaped(),
+                                 payment.desc.toHtmlEscaped());
+            }
+        }
+        html += QStringLiteral("</tbody></table>");
+    }
+
+    html += QStringLiteral("</body></html>");
+
+    {
+        QPdfWriter writer(&file);
+        writer.setTitle(tr("Ledger Statement"));
+        writer.setCreator(QStringLiteral("ledger-app"));
+        writer.setPageSize(QPageSize(QPageSize::A4));
+        writer.setPageMargins(QMarginsF(14, 14, 14, 14), QPageLayout::Millimeter);
+
+        QTextDocument doc;
+        doc.setHtml(html);
+        doc.print(&writer);
+    }
+
+    if (!file.commit())
+        return tr("Could not write %1.").arg(target);
+    return {};
+}
+
+void Ledger::chooseExportPath(const QString &format)
 {
     if (!m_picker) {
         setNotice(tr("Could not open a save dialog."), QStringLiteral("error"));
         return;
     }
-    const QString suggested = QFileInfo(defaultExportPath()).fileName();
-    m_picker->saveFile(tr("Export ledger to CSV"), suggested,
+    const QString suggested = QFileInfo(defaultExportPath(format)).fileName();
+    const QString title = format == QLatin1String("pdf") ? tr("Export ledger statement to PDF")
+                        : format == QLatin1String("payments") ? tr("Export payments to CSV")
+                                                              : tr("Export ledger to CSV");
+    m_picker->saveFile(title, suggested,
                        [this](bool accepted, const QString &path, const QString &error) {
                            if (accepted && !path.isEmpty()) {
                                emit exportPathChosen(path);

@@ -29,6 +29,12 @@ int main(int argc, char *argv[])
         // Commands never need a display, and setting this before the
         // application object means they also work over SSH.
         qputenv("QT_QPA_PLATFORM", "offscreen");
+        if (command == QLatin1String("export") && arguments.contains(QLatin1String("--pdf"))) {
+            QGuiApplication app(argc, argv);
+            app.setApplicationName(QStringLiteral("ledger-app"));
+            app.setApplicationVersion(QStringLiteral("0.4.1"));
+            return runCli(arguments);
+        }
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
         app.setApplicationVersion(QStringLiteral("0.4.1"));

@@ -25,7 +25,7 @@ Rectangle {
         ["Ctrl + / Ctrl −", qsTr("Change text size")],
         ["Ctrl 0", qsTr("Reset text size")],
         ["G", qsTr("Git sync")],
-        ["X", qsTr("Export CSV")],
+        ["X", qsTr("Export ledger")],
         ["Ctrl+Z", qsTr("Undo")],
         ["Ctrl+Shift+Z", qsTr("Redo")],
         ["F5", qsTr("Reload the data file")],
