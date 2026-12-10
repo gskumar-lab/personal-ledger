@@ -182,9 +182,10 @@ comment too.
 for sync. The app never keeps a second copy: the file is the source of truth,
 and external edits are picked up while the window is open.
 
-The autosync preference and text size are the only settings kept outside the
-data file, in `~/.config/ledger-app/ledger-app.ini` (or `$XDG_CONFIG_HOME`).
-The text size lives under `ui/textSize`.
+The autosync preference, text size, and sort order are the only settings kept
+outside the data file, in `~/.config/ledger-app/ledger-app.ini` (or
+`$XDG_CONFIG_HOME`). The text size lives under `ui/textSize` and the sort order
+under `ui/sortMode`.
 
 ## License
 

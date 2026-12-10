@@ -29,6 +29,8 @@ private slots:
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
+        QCOMPARE(ledger.filterMode(), QString("all"));
+        QCOMPARE(ledger.sortMode(), QString("due"));
         QCOMPARE(ledger.pendingCount(), 0);
         QCOMPARE(ledger.toReceive(), 0.0);
         QVERIFY(QFile::exists(ledger.dataFile()));
@@ -384,6 +386,8 @@ private slots:
         QCOMPARE(ledger.addAccount("Meera", "500", "2026-12-02", "tickets"), QString());
         const QString meera = ledger.selectedId();
 
+        QCOMPARE(ledger.filterMode(), QString("all"));
+        QCOMPARE(ledger.sortMode(), QString("due"));
         QCOMPARE(ledger.accounts()->rowCount(), 3);
         QCOMPARE(ledger.accounts()->idAt(0), asha); // due date, closest first
 
@@ -397,11 +401,33 @@ private slots:
 
         ledger.setSearch("");
         QCOMPARE(ledger.logPayment(asha, "accept", "900", "2026-11-18", ""), QString());
+        QCOMPARE(ledger.accounts()->rowCount(), 3); // default "all" keeps settled records visible
+        QCOMPARE(ledger.accounts()->idAt(0), meera); // remaining sort stays active after payment
+        QCOMPARE(ledger.accounts()->idAt(2), asha);
+
+        ledger.setFilterMode("pending");
+        QCOMPARE(ledger.accounts()->rowCount(), 2);
+        QCOMPARE(ledger.accounts()->idAt(0), meera);
         ledger.setFilterMode("paid");
         QCOMPARE(ledger.accounts()->rowCount(), 1);
         QCOMPARE(ledger.accounts()->idAt(0), asha);
         ledger.setFilterMode("all");
         QCOMPARE(ledger.accounts()->rowCount(), 3);
+
+        ledger.setSortMode("name");
+        QCOMPARE(ledger.accounts()->idAt(0), asha);
+        QCOMPARE(ledger.accounts()->idAt(1), meera);
+        QCOMPARE(ledger.accounts()->idAt(2), ravi);
+
+        // Selected sort order persists across restarts while filter defaults back to "all".
+        Ledger reopened(dir.path());
+        QCOMPARE(reopened.filterMode(), QString("all"));
+        QCOMPARE(reopened.sortMode(), QString("name"));
+        QCOMPARE(reopened.accounts()->idAt(0), asha);
+        QCOMPARE(reopened.accounts()->idAt(1), meera);
+        QCOMPARE(reopened.accounts()->idAt(2), ravi);
+
+        reopened.setSortMode("due");
     }
 
     void reloadsExternalChanges()

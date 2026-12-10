@@ -23,6 +23,19 @@
 
 #include "filepicker.h"
 
+namespace {
+
+QString normaliseSortMode(const QString &mode)
+{
+    if (mode == QLatin1String("remaining") || mode == QLatin1String("name")
+        || mode == QLatin1String("newest")) {
+        return mode;
+    }
+    return QStringLiteral("due");
+}
+
+} // namespace
+
 Ledger::Ledger(const QString &dataDirectory, QObject *parent)
     : QObject(parent),
       m_directory(dataDirectory.isEmpty() ? QDir::homePath() + QStringLiteral("/.fintui")
@@ -34,6 +47,7 @@ Ledger::Ledger(const QString &dataDirectory, QObject *parent)
     QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                        QStringLiteral("ledger-app"), QStringLiteral("ledger-app"));
     m_autoSync = settings.value(QStringLiteral("sync/automatic"), true).toBool();
+    m_model->setSort(normaliseSortMode(settings.value(QStringLiteral("ui/sortMode")).toString()));
 
     m_watchDebounce.setSingleShot(true);
     m_watchDebounce.setInterval(150);
@@ -351,9 +365,13 @@ void Ledger::setFilterMode(const QString &mode)
 
 void Ledger::setSortMode(const QString &mode)
 {
-    if (mode == m_model->sortMode())
+    const QString cleaned = normaliseSortMode(mode);
+    if (cleaned == m_model->sortMode())
         return;
-    m_model->setSort(mode);
+    m_model->setSort(cleaned);
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                       QStringLiteral("ledger-app"), QStringLiteral("ledger-app"));
+    settings.setValue(QStringLiteral("ui/sortMode"), cleaned);
     ensureSelection();
     emit sortChanged();
     emit selectionChanged();

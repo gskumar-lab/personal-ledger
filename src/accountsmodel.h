@@ -65,7 +65,7 @@ private:
 
     QJsonArray m_source;
     QVector<Account> m_accounts;
-    QString m_filter = QStringLiteral("pending");
+    QString m_filter = QStringLiteral("all");
     QString m_sort = QStringLiteral("due");
     QString m_search;
     int m_revision = 0;
