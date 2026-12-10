@@ -15,16 +15,21 @@ RowLayout {
 
     Text {
         text: {
-            var language = translator.language;
             if (!dueLine.dueDate)
                 return qsTr("No due date");
             if (dueLine.paid || dueLine.days === 2147483647)
                 return qsTr("Due %1").arg(dueLine.dueDate);
-            if (dueLine.days < 0)
-                return qsTr("Due %1 · %n day(s) overdue", "", -dueLine.days).arg(dueLine.dueDate);
+            if (dueLine.days < 0) {
+                var overdueDays = -dueLine.days;
+                return overdueDays === 1
+                    ? qsTr("Due %1 · 1 day overdue").arg(dueLine.dueDate)
+                    : qsTr("Due %1 · %2 days overdue").arg(dueLine.dueDate).arg(overdueDays);
+            }
             if (dueLine.days === 0)
                 return qsTr("Due %1 · today").arg(dueLine.dueDate);
-            return qsTr("Due %1 · %n day(s) left", "", dueLine.days).arg(dueLine.dueDate);
+            return dueLine.days === 1
+                ? qsTr("Due %1 · 1 day left").arg(dueLine.dueDate)
+                : qsTr("Due %1 · %2 days left").arg(dueLine.dueDate).arg(dueLine.days);
         }
         color: !dueLine.paid && dueLine.days < 0 ? theme.red
              : !dueLine.paid && dueLine.days <= 7 ? theme.yellow

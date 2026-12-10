@@ -169,13 +169,6 @@ or printable PDF statement (`--pdf`). `skill install` installs a short skill
 that teaches an agent these commands. Both commands exit 0 on success and 1 on
 failure, with the reason on stderr.
 
-## Languages
-
-The window follows Omarchy's language (Setup → Language) live and ships
-English plural forms plus a Hindi catalog in `src/i18n/`. Untranslated strings
-fall back to English, and the `.desktop` entry carries the Hindi name and
-comment too.
-
 ## Where the data lives
 
 `~/.fintui/data.json`, created on first run, with a Git repository beside it

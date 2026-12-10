@@ -125,7 +125,7 @@ Rectangle {
                 ColumnLayout {
                     spacing: 3
                     Text {
-                        text: qsTr("TOTAL")
+                        text: qsTr("INITIAL")
                         color: theme.muted
                         font.pixelSize: Style.fs(11)
                         font.bold: true
@@ -133,6 +133,7 @@ Rectangle {
                     }
                     Money {
                         amount: pane.account.amount || 0
+                        signed: true
                         font.pixelSize: Style.fs(17)
                     }
                 }
@@ -140,7 +141,7 @@ Rectangle {
                 ColumnLayout {
                     spacing: 3
                     Text {
-                        text: qsTr("PAID")
+                        text: (pane.account.amount || 0) >= 0 ? qsTr("RECEIVED") : qsTr("PAID")
                         color: theme.muted
                         font.pixelSize: Style.fs(11)
                         font.bold: true
@@ -148,6 +149,7 @@ Rectangle {
                     }
                     Money {
                         amount: pane.account.amountPaid || 0
+                        signed: true
                         font.pixelSize: Style.fs(17)
                     }
                 }
@@ -203,6 +205,50 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 8
 
+                AccentButton {
+                    visible: ledger.hasSelection && pane.account.paid !== true
+                    Layout.fillWidth: true
+                    text: qsTr("Log a payment")
+                    onClicked: pane.payRequested(pane.account.id)
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    FlatButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Edit")
+                        onClicked: pane.editRequested(pane.account.id)
+                    }
+                    FlatButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Remind")
+                        visible: pane.account.paid !== true
+                        onClicked: pane.remindRequested(pane.account.id)
+                    }
+                    FlatButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Delete")
+                        danger: true
+                        onClicked: pane.deleteRequested(pane.account.id)
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: ledger.hasSelection
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.10)
+            }
+
+            ColumnLayout {
+                visible: ledger.hasSelection
+                Layout.fillWidth: true
+                Layout.bottomMargin: Style.dp(24)
+                spacing: 8
+
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
@@ -215,7 +261,10 @@ Rectangle {
                     }
                     Text {
                         visible: (pane.account.payments || []).length > 0
-                        text: qsTr("%n payment(s)", "", (pane.account.payments || []).length)
+                        text: {
+                            var count = (pane.account.payments || []).length;
+                            return count === 1 ? qsTr("1 payment") : qsTr("%1 payments").arg(count);
+                        }
                         color: theme.muted
                         font.pixelSize: Style.fs(11)
                     }
@@ -271,49 +320,6 @@ Rectangle {
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                         }
-                    }
-                }
-            }
-
-            Rectangle {
-                visible: ledger.hasSelection
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.10)
-            }
-
-            ColumnLayout {
-                visible: ledger.hasSelection
-                Layout.fillWidth: true
-                spacing: 8
-
-                AccentButton {
-                    visible: ledger.hasSelection && pane.account.paid !== true
-                    Layout.fillWidth: true
-                    text: qsTr("Log a payment")
-                    onClicked: pane.payRequested(pane.account.id)
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    FlatButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Edit")
-                        onClicked: pane.editRequested(pane.account.id)
-                    }
-                    FlatButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Remind")
-                        visible: pane.account.paid !== true
-                        onClicked: pane.remindRequested(pane.account.id)
-                    }
-                    FlatButton {
-                        Layout.fillWidth: true
-                        text: qsTr("Delete")
-                        danger: true
-                        onClicked: pane.deleteRequested(pane.account.id)
                     }
                 }
             }

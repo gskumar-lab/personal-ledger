@@ -1,7 +1,6 @@
 .pragma library
 
-// Money formatting goes through the current Qt locale, so thousands
-// separators and digits follow the language picked in Omarchy.
+// Money formatting goes through the current Qt locale.
 function money(value, symbol) {
     var number = Number(value);
     if (!isFinite(number))

@@ -1,5 +1,5 @@
 Name:           ledger-app
-Version:        0.4.2
+Version:        0.4.3
 Release:        1%{?dist}
 Summary:        Track who owes you and who you owe, in the FinTUI ledger
 
@@ -45,6 +45,14 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Thu Dec 10 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.4.3-1
+- Default queue to All and persist selected sort order
+- Update detail labels to Initial and Received/Paid, and Net Paid in PDF export
+- Remove translation machinery and keep English only
+- Add To receive / To give selector to the Add/Edit account dialog
+- Move detail action buttons before History and add bottom padding
+- Add Export button before Sync in the header
+
 * Wed Dec 02 2026 SanthoshKumar G <gskumar25792@gmail.com> - 0.4.2-1
 - Fix Qt 6.2/6.4 money formatting using Number.toLocaleString(Qt.locale())
 - Add PDF statement and detailed payments CSV exports

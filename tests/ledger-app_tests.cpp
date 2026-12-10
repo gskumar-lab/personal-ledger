@@ -7,6 +7,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QSignalSpy>
 #include <QStringList>
@@ -19,7 +20,6 @@
 #include "ledger.h"
 #include "settings.h"
 #include "theme.h"
-#include "translator.h"
 
 class LedgerAppTests : public QObject {
     Q_OBJECT
@@ -488,45 +488,6 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(theme.radius(), 6, 3000);
     }
 
-    void translatorFallsBackToEnglish()
-    {
-        QTemporaryDir dir;
-        Translator translator(dir.path() + "/language", dir.path());
-        QCOMPARE(translator.language(), QString("en"));
-        QVERIFY(translator.translate("Main", "Save").isNull());
-    }
-
-    void translatorFollowsTheLanguageFile()
-    {
-        QTemporaryDir dir;
-        write(dir.path() + "/language", "pt-BR\n");
-        write(dir.path() + "/pt.json", R"({"Save": "Guardar", "Open": "Abrir"})");
-        write(dir.path() + "/pt-BR.json", R"({"Save": "Salvar"})");
-
-        Translator translator(dir.path() + "/language", dir.path());
-        QCOMPARE(translator.language(), QString("pt-BR"));
-        QCOMPARE(translator.translate("Main", "Save"), QString("Salvar"));
-        QCOMPARE(translator.translate("Main", "Open"), QString("Abrir"));
-        QVERIFY(translator.translate("Main", "Quit").isNull());
-    }
-
-    void translatorPicksPluralForms()
-    {
-        QTemporaryDir dir;
-        write(dir.path() + "/language", "ru\n");
-        write(dir.path() + "/en.json",
-              R"({"%n clips": {"one": "%n clip", "other": "%n clips"}})");
-        write(dir.path() + "/ru.json",
-              R"({"%n clips": {"one": "%n клип", "few": "%n клипа", "many": "%n клипов", "other": "%n клипа"}})");
-
-        Translator translator(dir.path() + "/language", dir.path());
-        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 21), QString("21 клип"));
-        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 22), QString("22 клипа"));
-        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 25), QString("25 клипов"));
-        QCOMPARE(Translator::pluralCategory("ar", 11), QString("many"));
-        QCOMPARE(Translator::pluralCategory("ja", 1), QString("other"));
-    }
-
     void gitSyncPushesAndPulls()
     {
         QTemporaryDir remote;
@@ -707,14 +668,12 @@ private slots:
         QTemporaryDir dir;
         QQuickStyle::setStyle(QStringLiteral("Material"));
 
-        Translator translator(dir.path() + "/language", dir.path());
         Theme theme(dir.path());
         Settings settings;
         Ledger ledger(dir.path());
         GitSync sync(ledger.dataDirectory());
 
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
         engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
         engine.rootContext()->setContextProperty(QStringLiteral("settings"), &settings);
         engine.rootContext()->setContextProperty(QStringLiteral("ledger"), &ledger);
@@ -730,6 +689,101 @@ private slots:
         const QString formatted = money->property("text").toString();
         QVERIFY2(!formatted.contains(QStringLiteral("object"), Qt::CaseInsensitive), qPrintable(formatted));
         QVERIFY2(formatted.contains(QStringLiteral("500")), qPrintable(formatted));
+
+        QQmlComponent dueComponent(&engine, QUrl(QStringLiteral("qrc:/DueLine.qml")));
+        QVERIFY2(dueComponent.isReady(), qPrintable(dueComponent.errorString()));
+        std::unique_ptr<QObject> dueOne(dueComponent.createWithInitialProperties(
+            {{QStringLiteral("dueDate"), QStringLiteral("2026-12-11")},
+             {QStringLiteral("days"), 1},
+             {QStringLiteral("paid"), false}}));
+        QVERIFY(dueOne);
+        auto hasText = [](QObject *root, const QString &needle) {
+            for (QObject *child : root->findChildren<QObject *>()) {
+                const QVariant prop = child->property("text");
+                if (prop.isValid() && prop.toString() == needle)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(hasText(dueOne.get(), QStringLiteral("Due 2026-12-11 · 1 day left")));
+
+        std::unique_ptr<QObject> dueOverdue(dueComponent.createWithInitialProperties(
+            {{QStringLiteral("dueDate"), QStringLiteral("2026-12-08")},
+             {QStringLiteral("days"), -2},
+             {QStringLiteral("paid"), false}}));
+        QVERIFY(dueOverdue);
+        QVERIFY(hasText(dueOverdue.get(), QStringLiteral("Due 2026-12-08 · 2 days overdue")));
+
+        QCOMPARE(ledger.addAccount("Asha", "1000", "2026-12-20", ""), QString());
+        QCOMPARE(ledger.addAccount("Landlord", "-500", "2026-12-22", ""), QString());
+        QCoreApplication::processEvents();
+
+        QQuickItem *detailPane = engine.rootObjects().first()->findChild<QQuickItem *>(
+            QStringLiteral("detailPane"));
+        QVERIFY(detailPane);
+        QVERIFY(hasText(detailPane, QStringLiteral("INITIAL")));
+        QVERIFY(hasText(detailPane, QStringLiteral("PAID")));
+
+        auto findByText = [](QObject *root, const QString &needle) -> QQuickItem * {
+            for (QObject *child : root->findChildren<QObject *>()) {
+                const QVariant prop = child->property("text");
+                if (prop.isValid() && prop.toString() == needle)
+                    return qobject_cast<QQuickItem *>(child);
+            }
+            return nullptr;
+        };
+        QQuickItem *editLabel = findByText(detailPane, QStringLiteral("Edit"));
+        QQuickItem *historyLabel = findByText(detailPane, QStringLiteral("HISTORY"));
+        QVERIFY(editLabel && historyLabel);
+        QVERIFY(editLabel->mapToItem(detailPane, QPointF(0, 0)).y()
+                < historyLabel->mapToItem(detailPane, QPointF(0, 0)).y());
+
+        ledger.select(ledger.accounts()->idAt(0)); // Asha (+1000)
+        QCoreApplication::processEvents();
+        QVERIFY(hasText(detailPane, QStringLiteral("RECEIVED")));
+        QVERIFY(hasText(detailPane, QStringLiteral("1 payment")));
+
+        QObject *accountDialog = engine.rootObjects().first()->findChild<QObject *>(
+            QStringLiteral("accountDialog"));
+        QVERIFY(accountDialog);
+        QSignalSpy submittedSpy(accountDialog, SIGNAL(submitted(QString, QString, QString, QString)));
+
+        QVERIFY(QMetaObject::invokeMethod(accountDialog, "openAdd"));
+        QCOMPARE(accountDialog->property("direction").toString(), QString("receive"));
+        QObject *amountField = accountDialog->findChild<QObject *>(QString());
+        Q_UNUSED(amountField);
+        for (QObject *child : accountDialog->findChildren<QObject *>()) {
+            if (child->property("placeholderText").toString() == QStringLiteral("500")) {
+                child->setProperty("text", QStringLiteral("750"));
+                break;
+            }
+        }
+        accountDialog->setProperty("direction", QStringLiteral("give"));
+        QVERIFY(QMetaObject::invokeMethod(accountDialog, "trySubmit"));
+        QCOMPARE(submittedSpy.count(), 1);
+        QCOMPARE(submittedSpy.last().at(1).toString(), QString("-750"));
+
+        accountDialog->setProperty("direction", QStringLiteral("receive"));
+        QVERIFY(QMetaObject::invokeMethod(accountDialog, "trySubmit"));
+        QCOMPARE(submittedSpy.count(), 2);
+        QCOMPARE(submittedSpy.last().at(1).toString(), QString("750"));
+
+        QVERIFY(QMetaObject::invokeMethod(accountDialog, "openEdit",
+                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
+        QCOMPARE(accountDialog->property("direction").toString(), QString("receive"));
+
+        QQuickItem *exportButton = engine.rootObjects().first()->findChild<QQuickItem *>(
+            QStringLiteral("exportButton"));
+        QQuickItem *syncButton = engine.rootObjects().first()->findChild<QQuickItem *>(
+            QStringLiteral("syncButton"));
+        QVERIFY(exportButton && syncButton);
+        QVERIFY(exportButton->mapToItem(nullptr, QPointF(0, 0)).x()
+                < syncButton->mapToItem(nullptr, QPointF(0, 0)).x());
+
+        ledger.select(ledger.accounts()->idAt(1)); // Landlord (-500)
+        QVERIFY(QMetaObject::invokeMethod(accountDialog, "openEdit",
+                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
+        QCOMPARE(accountDialog->property("direction").toString(), QString("give"));
     }
 
 private:

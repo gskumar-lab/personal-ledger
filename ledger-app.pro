@@ -13,8 +13,7 @@ HEADERS += \
     src/ledger.h \
     src/portalfilepicker.h \
     src/settings.h \
-    src/theme.h \
-    src/translator.h
+    src/theme.h
 
 SOURCES += \
     src/main.cpp \
@@ -24,7 +23,6 @@ SOURCES += \
     src/ledger.cpp \
     src/portalfilepicker.cpp \
     src/settings.cpp \
-    src/theme.cpp \
-    src/translator.cpp
+    src/theme.cpp
 
 RESOURCES += src/resources.qrc

@@ -941,7 +941,7 @@ QString Ledger::exportPdf(const QString &path) const
                 "<th class='num'>%5</th><th>%6</th><th>%7</th><th>%8</th>"
                 "</tr></thead><tbody>")
                 .arg(tr("ID").toHtmlEscaped(), tr("Name").toHtmlEscaped(),
-                     tr("Total").toHtmlEscaped(), tr("Paid").toHtmlEscaped(),
+                     tr("Initial").toHtmlEscaped(), tr("Net Paid").toHtmlEscaped(),
                      tr("Remaining").toHtmlEscaped(), tr("Due Date").toHtmlEscaped(),
                      tr("Status").toHtmlEscaped(), tr("Notes").toHtmlEscaped());
 

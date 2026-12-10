@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import "format.js" as Fmt
 import "Style.js" as Style
 
-// An amount in the ledger's currency, formatted for the current language.
+// An amount in the ledger's currency, formatted with the active locale.
 Text {
     id: money
 
@@ -21,7 +21,6 @@ Text {
          : theme.muted
 
     text: {
-        var language = translator.language;
         var number = Number(amount) || 0;
         var sign = signed && number > 0 ? "+" : signed && number < 0 ? "−" : "";
         return sign + Fmt.money(Math.abs(number), symbol);

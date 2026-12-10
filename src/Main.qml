@@ -445,7 +445,18 @@ ApplicationWindow {
                         }
                     }
 
+                    FlatButton {
+                        objectName: "exportButton"
+                        text: qsTr("Export")
+                        onClicked: win.showExport()
+
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Export ledger (X)")
+                    }
+
                     Rectangle {
+                        objectName: "syncButton"
                         implicitWidth: syncRow.implicitWidth + 22
                         implicitHeight: Style.dp(30)
                         radius: Math.min(4, theme.radius)
@@ -884,6 +895,7 @@ ApplicationWindow {
                 }
 
                 DetailPane {
+                    objectName: "detailPane"
                     Layout.preferredWidth: Style.dp(420)
                     Layout.fillHeight: true
                     visible: win.width >= 920
@@ -980,6 +992,7 @@ ApplicationWindow {
 
     AccountDialog {
         id: accountDialog
+        objectName: "accountDialog"
         onClosed: win.restoreFocus()
         onSubmitted: function(name, amount, dueDate, info) {
             var error = accountDialog.mode === "edit"

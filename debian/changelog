@@ -1,3 +1,14 @@
+ledger-app (0.4.3-1) unstable; urgency=medium
+
+  * Default queue to All and persist the selected sort order.
+  * Update detail labels to Initial and Received/Paid, and Net Paid in PDF export.
+  * Remove translation machinery and keep English only.
+  * Add To receive / To give selector to the Add/Edit account dialog.
+  * Move detail action buttons before History and add bottom padding.
+  * Add Export button before Sync in the header.
+
+ -- Santhoshkumar G <gskumar25792@gmail.com>  Thu, 10 Dec 2026 14:14:00 +0530
+
 ledger-app (0.4.2-1) unstable; urgency=medium
 
   * Fix Qt 6.2/6.4 money formatting using Number.toLocaleString(Qt.locale()).

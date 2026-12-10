@@ -13,7 +13,6 @@
 #include "portalfilepicker.h"
 #include "settings.h"
 #include "theme.h"
-#include "translator.h"
 
 int main(int argc, char *argv[])
 {
@@ -32,19 +31,19 @@ int main(int argc, char *argv[])
         if (command == QLatin1String("export") && arguments.contains(QLatin1String("--pdf"))) {
             QGuiApplication app(argc, argv);
             app.setApplicationName(QStringLiteral("ledger-app"));
-            app.setApplicationVersion(QStringLiteral("0.4.2"));
+            app.setApplicationVersion(QStringLiteral("0.4.3"));
             return runCli(arguments);
         }
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
-        app.setApplicationVersion(QStringLiteral("0.4.2"));
+        app.setApplicationVersion(QStringLiteral("0.4.3"));
         return runCli(arguments);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ledger-app"));
     app.setApplicationDisplayName(QStringLiteral("Ledger"));
-    app.setApplicationVersion(QStringLiteral("0.4.2"));
+    app.setApplicationVersion(QStringLiteral("0.4.3"));
 
     // Matches the window to ledger-app.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -53,11 +52,6 @@ int main(int argc, char *argv[])
                                        QIcon(QStringLiteral(":/ledger-app.svg"))));
 
     QQuickStyle::setStyle(QStringLiteral("Material"));
-
-    // Installed before anything is translated, and every qsTr() binding is
-    // re-evaluated when the Omarchy language changes.
-    Translator translator;
-    app.installTranslator(&translator);
 
     Theme theme;
     Settings settings;
@@ -73,8 +67,6 @@ int main(int argc, char *argv[])
     QObject::connect(&sync, &GitSync::dataReloaded, &ledger, &Ledger::reload);
 
     QQmlApplicationEngine engine;
-    QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
-    engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
     engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
     engine.rootContext()->setContextProperty(QStringLiteral("settings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("ledger"), &ledger);

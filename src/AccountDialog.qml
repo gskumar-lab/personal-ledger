@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "format.js" as Fmt
 import "Style.js" as Style
 
 // Add or edit a record. The backend validates, and its error comes back into
@@ -10,6 +11,7 @@ Dialog {
 
     property string mode: "add"
     property string accountId
+    property string direction: "receive"
     property string errorText
 
     signal submitted(string name, string amount, string dueDate, string info)
@@ -24,6 +26,7 @@ Dialog {
     function openAdd() {
         mode = "add";
         accountId = "";
+        direction = "receive";
         nameField.text = "";
         amountField.text = "";
         dueField.text = Qt.formatDate(new Date(), "yyyy-MM-dd");
@@ -35,8 +38,9 @@ Dialog {
     function openEdit(account) {
         mode = "edit";
         accountId = account.id;
+        direction = (account.amount || 0) < 0 ? "give" : "receive";
         nameField.text = account.name;
-        amountField.text = account.amount;
+        amountField.text = Fmt.plain(Math.abs(account.amount || 0));
         dueField.text = account.dueDate;
         notesField.text = account.info;
         errorText = "";
@@ -91,6 +95,21 @@ Dialog {
         }
 
         RowLayout {
+            spacing: 8
+            ChoiceButton {
+                text: qsTr("To receive")
+                active: dialog.direction === "receive"
+                onClicked: dialog.direction = "receive"
+            }
+            ChoiceButton {
+                text: qsTr("To give")
+                active: dialog.direction === "give"
+                onClicked: dialog.direction = "give"
+            }
+            Item { Layout.fillWidth: true }
+        }
+
+        RowLayout {
             Layout.fillWidth: true
             spacing: 14
 
@@ -112,7 +131,9 @@ Dialog {
                     onAccepted: dialog.trySubmit()
                 }
                 Text {
-                    text: qsTr("Positive: they owe you · Negative: you owe them")
+                    text: dialog.direction === "receive"
+                          ? qsTr("They owe you this amount.")
+                          : qsTr("You owe them this amount.")
                     color: theme.muted
                     font.pixelSize: Style.fs(11)
                     wrapMode: Text.Wrap
@@ -188,8 +209,19 @@ Dialog {
         }
     }
 
+    function signedAmountText() {
+        var trimmed = amountField.text.trim();
+        if (trimmed.length === 0)
+            return "";
+        if (trimmed.charAt(0) === "-" || trimmed.charAt(0) === "+")
+            trimmed = trimmed.slice(1).trim();
+        if (trimmed.length === 0)
+            return amountField.text;
+        return dialog.direction === "give" ? "-" + trimmed : trimmed;
+    }
+
     function trySubmit() {
         errorText = "";
-        submitted(nameField.text, amountField.text, dueField.text, notesField.text);
+        submitted(nameField.text, signedAmountText(), dueField.text, notesField.text);
     }
 }
