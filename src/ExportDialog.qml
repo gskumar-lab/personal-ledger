@@ -12,7 +12,8 @@ Dialog {
     property string errorText
     property bool customPath: false
 
-    width: Math.min(Style.dp(580), Overlay.overlay.width - 48)
+    width: Math.min(Style.dp(580), Overlay.overlay ? Overlay.overlay.width - 48 : 580)
+    height: Overlay.overlay ? Math.min(implicitHeight, Overlay.overlay.height - 48) : implicitHeight
     padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay

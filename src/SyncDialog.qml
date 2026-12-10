@@ -9,7 +9,8 @@ import "Style.js" as Style
 Dialog {
     id: dialog
 
-    width: Math.min(Style.dp(660), Overlay.overlay.width - 48)
+    width: Math.min(Style.dp(660), Overlay.overlay ? Overlay.overlay.width - 48 : 660)
+    height: Overlay.overlay ? Math.min(implicitHeight, Overlay.overlay.height - 48) : implicitHeight
     padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
@@ -59,9 +60,18 @@ Dialog {
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
 
-    contentItem: ColumnLayout {
-        width: dialog.availableWidth
-        spacing: 14
+    contentItem: ScrollView {
+        id: syncScroll
+        implicitWidth: dialog.availableWidth
+        implicitHeight: syncContent.implicitHeight
+        contentWidth: availableWidth
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+            id: syncContent
+            width: syncScroll.availableWidth
+            spacing: 14
 
         RowLayout {
             Layout.fillWidth: true
@@ -375,6 +385,7 @@ Dialog {
                 enabled: !sync.syncing && !sync.conflict
                 onClicked: dialog.startSync()
             }
+        }
         }
     }
 

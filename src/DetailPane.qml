@@ -224,7 +224,7 @@ Rectangle {
                     FlatButton {
                         Layout.fillWidth: true
                         text: qsTr("Remind")
-                        visible: pane.account.paid !== true
+                        visible: pane.account.paid !== true && (pane.account.remaining || 0) > 0
                         onClicked: pane.remindRequested(pane.account.id)
                     }
                     FlatButton {

@@ -792,15 +792,37 @@ private slots:
                                           Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
         QCOMPARE(accountDialog->property("direction").toString(), QString("receive"));
 
+        QQuickItem *remindersButton = engine.rootObjects().first()->findChild<QQuickItem *>(
+            QStringLiteral("remindersButton"));
         QQuickItem *exportButton = engine.rootObjects().first()->findChild<QQuickItem *>(
             QStringLiteral("exportButton"));
         QQuickItem *syncButton = engine.rootObjects().first()->findChild<QQuickItem *>(
             QStringLiteral("syncButton"));
-        QVERIFY(exportButton && syncButton);
+        QVERIFY(remindersButton && exportButton && syncButton);
+        QVERIFY(remindersButton->mapToItem(nullptr, QPointF(0, 0)).x()
+                < exportButton->mapToItem(nullptr, QPointF(0, 0)).x());
         QVERIFY(exportButton->mapToItem(nullptr, QPointF(0, 0)).x()
                 < syncButton->mapToItem(nullptr, QPointF(0, 0)).x());
 
+        QObject *paymentDialog = engine.rootObjects().first()->findChild<QObject *>(
+            QStringLiteral("paymentDialog"));
+        QVERIFY(paymentDialog);
+        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "openFor",
+                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
+        QCOMPARE(paymentDialog->property("payType").toString(), QString("accept"));
+        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "close"));
+
+        QQuickItem *remindBtn = findByText(detailPane, QStringLiteral("Remind"));
+        QVERIFY(remindBtn && remindBtn->isVisible());
+
         ledger.select(ledger.accounts()->idAt(1)); // Landlord (-500)
+        QCoreApplication::processEvents();
+        QVERIFY(!remindBtn->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "openFor",
+                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
+        QCOMPARE(paymentDialog->property("payType").toString(), QString("give"));
+        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "close"));
+
         QVERIFY(QMetaObject::invokeMethod(accountDialog, "openEdit",
                                           Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
         QCOMPARE(accountDialog->property("direction").toString(), QString("give"));

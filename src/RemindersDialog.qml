@@ -10,7 +10,8 @@ Dialog {
     signal remindRequested(string id)
     signal recordRequested(string id)
 
-    width: Math.min(Style.dp(640), Overlay.overlay.width - 48)
+    width: Math.min(Style.dp(640), Overlay.overlay ? Overlay.overlay.width - 48 : 640)
+    height: Overlay.overlay ? Math.min(implicitHeight, Overlay.overlay.height - 48) : implicitHeight
     padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
@@ -59,7 +60,10 @@ Dialog {
         ListView {
             id: reminderList
             Layout.fillWidth: true
-            Layout.preferredHeight: Style.dp(360)
+            Layout.preferredHeight: Math.min(Style.dp(360),
+                                             Overlay.overlay
+                                             ? Math.max(140, Overlay.overlay.height - Style.dp(220))
+                                             : 360)
             model: ledger.reminders
             clip: true
             spacing: 4
@@ -115,6 +119,7 @@ Dialog {
 
                     FlatButton {
                         text: qsTr("Remind")
+                        visible: (modelData.remaining || 0) > 0
                         onClicked: dialog.remindRequested(modelData.id)
                     }
                     FlatButton {

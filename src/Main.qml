@@ -174,6 +174,11 @@ ApplicationWindow {
                              "error");
             return;
         }
+        if ((ledger.selected.remaining || 0) <= 0) {
+            ledger.setNotice(qsTr("Reminders are only for money owed to you."),
+                             "error");
+            return;
+        }
         whatsappDialog.openFor(ledger.selected);
     }
 
@@ -379,7 +384,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 24
-                    spacing: 20
+                    spacing: 14
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -418,7 +423,7 @@ ApplicationWindow {
                     }
 
                     RowLayout {
-                        spacing: 24
+                        spacing: 18
 
                         ColumnLayout {
                             spacing: 1
@@ -447,7 +452,7 @@ ApplicationWindow {
                         ColumnLayout {
                             spacing: 1
                             Text {
-                                text: qsTr("TO PAY")
+                                text: qsTr("TO GIVE")
                                 color: theme.muted
                                 font.pixelSize: Style.fs(11)
                                 font.bold: true
@@ -460,6 +465,19 @@ ApplicationWindow {
                                 font.bold: true
                             }
                         }
+                    }
+
+                    FlatButton {
+                        objectName: "remindersButton"
+                        text: (ledger.overdueCount + ledger.dueSoonCount) > 0
+                              ? qsTr("Reminders (%1)").arg(ledger.overdueCount + ledger.dueSoonCount)
+                              : qsTr("Reminders")
+                        active: remindersDialog.visible
+                        onClicked: win.showReminders()
+
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Overdue and upcoming due dates (M)")
                     }
 
                     FlatButton {
@@ -1031,6 +1049,7 @@ ApplicationWindow {
 
     PaymentDialog {
         id: paymentDialog
+        objectName: "paymentDialog"
         onClosed: win.restoreFocus()
         onSubmitted: function(id, type, amount, date, description) {
             var error = ledger.logPayment(id, type, amount, date, description);

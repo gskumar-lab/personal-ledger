@@ -18,7 +18,7 @@ Dialog {
 
     signal submitted(string id, string type, string amount, string date, string description)
 
-    width: Math.min(Style.dp(540), Overlay.overlay.width - 48)
+    width: Math.min(Style.dp(540), Overlay.overlay ? Overlay.overlay.width - 48 : 540)
     padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
@@ -26,11 +26,14 @@ Dialog {
     closePolicy: Popup.CloseOnEscape
 
     function openFor(account) {
+        var remaining = (account.remaining !== undefined)
+                        ? account.remaining
+                        : (account.amount - account.amountPaid);
         accountId = account.id;
         accountName = account.name;
         total = account.amount;
         amountPaid = account.amountPaid;
-        payType = "accept";
+        payType = remaining < 0 ? "give" : "accept";
         amountField.text = "";
         dateField.text = Qt.formatDate(new Date(), "yyyy-MM-dd");
         descField.text = "";
@@ -85,9 +88,13 @@ Dialog {
         }
 
         Text {
-            text: qsTr("%1 · balance now %2")
-                      .arg(dialog.accountName)
-                      .arg(Fmt.money(dialog.total - dialog.amountPaid, ledger.currency))
+            text: {
+                var bal = dialog.total - dialog.amountPaid;
+                var formatted = bal < 0
+                    ? "−" + Fmt.money(Math.abs(bal), ledger.currency)
+                    : Fmt.money(bal, ledger.currency);
+                return qsTr("%1 · balance now %2").arg(dialog.accountName).arg(formatted);
+            }
             color: theme.muted
             font.pixelSize: Style.fs(13)
             elide: Text.ElideRight

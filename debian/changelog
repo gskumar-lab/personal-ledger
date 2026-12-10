@@ -1,3 +1,12 @@
+ledger-app (0.4.5-1) unstable; urgency=medium
+
+  * Default payment direction from account balance and fix negative balance formatting.
+  * Unify header TO GIVE wording and scope WhatsApp reminders to receivables.
+  * Add Reminders button with live due count to the header.
+  * Clamp dialog heights to screen bounds and null-guard Overlay.overlay.
+
+ -- Santhoshkumar G <gskumar25792@gmail.com>  Thu, 10 Dec 2026 14:37:00 +0530
+
 ledger-app (0.4.4-1) unstable; urgency=medium
 
   * Split Pending queue into To receive and To give tabs and shortcuts.
