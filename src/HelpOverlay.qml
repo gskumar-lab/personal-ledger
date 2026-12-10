@@ -21,7 +21,7 @@ Rectangle {
         ["M", qsTr("Reminders")],
         ["S", qsTr("Sort order")],
         ["/", qsTr("Search")],
-        ["1 2 3", qsTr("Pending, settled, all")],
+        ["1 2 3 4", qsTr("To receive, to give, settled, all")],
         ["Ctrl + / Ctrl −", qsTr("Change text size")],
         ["Ctrl 0", qsTr("Reset text size")],
         ["G", qsTr("Git sync")],

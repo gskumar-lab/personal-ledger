@@ -9,8 +9,8 @@ data.
 
 ## What it does
 
-- Pending and settled accounts, with the balance, notes, and payment history
-  for the selected record.
+- To-receive, to-give, and settled queues, with the balance, notes, and payment
+  history for the selected record.
 - Add, edit, and delete records.
 - Remove individual payments from a record's history, behind a confirmation
   step.
@@ -131,7 +131,7 @@ sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
 | `M` | Reminders |
 | `S` | Sort order |
 | `/` | Search |
-| `1` `2` `3` | Pending, settled, all |
+| `1` `2` `3` `4` | To receive, to give, settled, all |
 | `G` | Git sync |
 | `X` | Export ledger (Summary CSV, Payments CSV, PDF Statement) |
 | `Ctrl+Z` | Undo |

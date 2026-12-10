@@ -8,10 +8,17 @@ import "Style.js" as Style
 ApplicationWindow {
     id: win
 
-    width: 1160
-    height: 780
-    minimumWidth: 920
-    minimumHeight: 560
+    readonly property int availableWidth: Screen.desktopAvailableWidth > 0
+                                          ? Screen.desktopAvailableWidth : 1280
+    readonly property int availableHeight: Screen.desktopAvailableHeight > 0
+                                           ? Screen.desktopAvailableHeight : 800
+    readonly property int maxInitialWidth: Math.max(480, availableWidth - 48)
+    readonly property int maxInitialHeight: Math.max(400, availableHeight - 48)
+
+    width: Math.min(1160, maxInitialWidth)
+    height: Math.min(780, maxInitialHeight)
+    minimumWidth: Math.min(920, maxInitialWidth)
+    minimumHeight: Math.min(560, maxInitialHeight)
     visible: true
     title: qsTr("Ledger")
     color: theme.background
@@ -276,16 +283,22 @@ ApplicationWindow {
         sequence: "1"
         context: Qt.ApplicationShortcut
         enabled: !win.typing
-        onActivated: ledger.filterMode = "pending"
+        onActivated: ledger.filterMode = "receive"
     }
     Shortcut {
         sequence: "2"
         context: Qt.ApplicationShortcut
         enabled: !win.typing
-        onActivated: ledger.filterMode = "paid"
+        onActivated: ledger.filterMode = "give"
     }
     Shortcut {
         sequence: "3"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing
+        onActivated: ledger.filterMode = "paid"
+    }
+    Shortcut {
+        sequence: "4"
         context: Qt.ApplicationShortcut
         enabled: !win.typing
         onActivated: ledger.filterMode = "all"
@@ -369,6 +382,8 @@ ApplicationWindow {
                     spacing: 20
 
                     RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 12
 
                         Rectangle {
@@ -380,6 +395,8 @@ ApplicationWindow {
                         }
 
                         ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 2
                             Text {
                                 text: qsTr("LEDGER")
@@ -393,12 +410,12 @@ ApplicationWindow {
                                 color: theme.muted
                                 font.pixelSize: Style.fs(11)
                                 elide: Text.ElideMiddle
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.maximumWidth: 320
                             }
                         }
                     }
-
-                    Item { Layout.fillWidth: true }
 
                     RowLayout {
                         spacing: 24
@@ -523,7 +540,8 @@ ApplicationWindow {
 
                     Repeater {
                         model: [
-                            { key: "pending", label: qsTr("Pending"), count: ledger.pendingCount },
+                            { key: "receive", label: qsTr("To receive"), count: ledger.receiveCount },
+                            { key: "give", label: qsTr("To give"), count: ledger.giveCount },
                             { key: "paid", label: qsTr("Settled"), count: ledger.paidCount },
                             { key: "all", label: qsTr("All"),
                               count: ledger.pendingCount + ledger.paidCount }
@@ -565,7 +583,9 @@ ApplicationWindow {
 
                     Field {
                         id: search
-                        implicitWidth: 230
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 90
+                        Layout.maximumWidth: 230
                         implicitHeight: Style.dp(32)
                         placeholderText: qsTr("Search  /")
                         onTextEdited: ledger.search = text
@@ -896,9 +916,9 @@ ApplicationWindow {
 
                 DetailPane {
                     objectName: "detailPane"
-                    Layout.preferredWidth: Style.dp(420)
+                    Layout.preferredWidth: Math.min(Style.dp(420), Math.max(300, Math.round(win.width * 0.42)))
                     Layout.fillHeight: true
-                    visible: win.width >= 920
+                    visible: win.width >= 700
 
                     onPayRequested: function(id) {
                         var account = ledger.account(id);
@@ -953,13 +973,17 @@ ApplicationWindow {
                         font.pixelSize: Style.fs(12)
                         elide: Text.ElideRight
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 80
                     }
                     Text {
                         text: qsTr("Space log · R remove · A add · E edit · D delete · M reminders · G sync · ? shortcuts")
                         color: theme.muted
                         font.pixelSize: Style.fs(11)
                         elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.maximumWidth: 620
+                        horizontalAlignment: Text.AlignRight
                     }
                 }
             }
@@ -1027,7 +1051,8 @@ ApplicationWindow {
             } else if (win.pendingAction === "removePayment") {
                 error = ledger.removePayment(win.pendingId, win.pendingPaymentIndex);
                 if (error.length === 0 && ledger.filterMode === "paid") {
-                    ledger.filterMode = "pending";
+                    var reopened = ledger.account(win.pendingId);
+                    ledger.filterMode = (reopened.remaining || 0) > 0 ? "receive" : "give";
                     ledger.select(win.pendingId);
                 }
             }

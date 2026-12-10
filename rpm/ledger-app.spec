@@ -1,5 +1,5 @@
 Name:           ledger-app
-Version:        0.4.3
+Version:        0.4.4
 Release:        1%{?dist}
 Summary:        Track who owes you and who you owe, in the FinTUI ledger
 
@@ -45,6 +45,10 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Thu Dec 10 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.4.4-1
+- Split Pending queue into To receive and To give tabs and shortcuts
+- Clamp floating window dimensions to available screen space and make toolbar flex
+
 * Thu Dec 10 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.4.3-1
 - Default queue to All and persist selected sort order
 - Update detail labels to Initial and Received/Paid, and Net Paid in PDF export

@@ -31,6 +31,8 @@ class Ledger : public QObject {
     Q_PROPERTY(double toReceive READ toReceive NOTIFY totalsChanged)
     Q_PROPERTY(double toPay READ toPay NOTIFY totalsChanged)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY totalsChanged)
+    Q_PROPERTY(int receiveCount READ receiveCount NOTIFY totalsChanged)
+    Q_PROPERTY(int giveCount READ giveCount NOTIFY totalsChanged)
     Q_PROPERTY(int paidCount READ paidCount NOTIFY totalsChanged)
     Q_PROPERTY(int overdueCount READ overdueCount NOTIFY totalsChanged)
     Q_PROPERTY(int dueSoonCount READ dueSoonCount NOTIFY totalsChanged)
@@ -64,6 +66,8 @@ public:
     double toReceive() const { return m_toReceive; }
     double toPay() const { return m_toPay; }
     int pendingCount() const { return m_pendingCount; }
+    int receiveCount() const { return m_receiveCount; }
+    int giveCount() const { return m_giveCount; }
     int paidCount() const { return m_paidCount; }
     int overdueCount() const { return m_overdueCount; }
     int dueSoonCount() const { return m_dueSoonCount; }
@@ -143,6 +147,8 @@ private:
     double m_toReceive = 0;
     double m_toPay = 0;
     int m_pendingCount = 0;
+    int m_receiveCount = 0;
+    int m_giveCount = 0;
     int m_paidCount = 0;
     int m_overdueCount = 0;
     int m_dueSoonCount = 0;

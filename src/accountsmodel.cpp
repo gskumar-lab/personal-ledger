@@ -104,6 +104,10 @@ void AccountsModel::rebuild()
     for (const auto &account : all) {
         if (m_filter == QLatin1String("pending") && account.settled())
             continue;
+        if (m_filter == QLatin1String("receive") && (account.settled() || account.remaining() <= 0))
+            continue;
+        if (m_filter == QLatin1String("give") && (account.settled() || account.remaining() > 0))
+            continue;
         if (m_filter == QLatin1String("paid") && !account.settled())
             continue;
         if (!search.isEmpty()) {

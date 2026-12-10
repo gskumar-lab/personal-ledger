@@ -385,15 +385,21 @@ private slots:
         const QString asha = ledger.selectedId();
         QCOMPARE(ledger.addAccount("Meera", "500", "2026-12-02", "tickets"), QString());
         const QString meera = ledger.selectedId();
+        QCOMPARE(ledger.addAccount("Landlord", "-400", "2026-12-04", "utilities"), QString());
+        const QString landlord = ledger.selectedId();
 
         QCOMPARE(ledger.filterMode(), QString("all"));
         QCOMPARE(ledger.sortMode(), QString("due"));
-        QCOMPARE(ledger.accounts()->rowCount(), 3);
+        QCOMPARE(ledger.receiveCount(), 3);
+        QCOMPARE(ledger.giveCount(), 1);
+        QCOMPARE(ledger.pendingCount(), 4);
+        QCOMPARE(ledger.accounts()->rowCount(), 4);
         QCOMPARE(ledger.accounts()->idAt(0), asha); // due date, closest first
 
         ledger.setSortMode("remaining");
         QCOMPARE(ledger.accounts()->idAt(0), asha);
         QCOMPARE(ledger.accounts()->idAt(2), ravi);
+        QCOMPARE(ledger.accounts()->idAt(3), landlord);
 
         ledger.setSearch("tickets");
         QCOMPARE(ledger.accounts()->rowCount(), 1);
@@ -401,31 +407,42 @@ private slots:
 
         ledger.setSearch("");
         QCOMPARE(ledger.logPayment(asha, "accept", "900", "2026-11-18", ""), QString());
-        QCOMPARE(ledger.accounts()->rowCount(), 3); // default "all" keeps settled records visible
+        QCOMPARE(ledger.receiveCount(), 2);
+        QCOMPARE(ledger.giveCount(), 1);
+        QCOMPARE(ledger.accounts()->rowCount(), 4); // default "all" keeps settled records visible
         QCOMPARE(ledger.accounts()->idAt(0), meera); // remaining sort stays active after payment
         QCOMPARE(ledger.accounts()->idAt(2), asha);
+        QCOMPARE(ledger.accounts()->idAt(3), landlord);
 
-        ledger.setFilterMode("pending");
+        ledger.setFilterMode("receive");
         QCOMPARE(ledger.accounts()->rowCount(), 2);
         QCOMPARE(ledger.accounts()->idAt(0), meera);
+        QCOMPARE(ledger.accounts()->idAt(1), ravi);
+        ledger.setFilterMode("give");
+        QCOMPARE(ledger.accounts()->rowCount(), 1);
+        QCOMPARE(ledger.accounts()->idAt(0), landlord);
+        ledger.setFilterMode("pending");
+        QCOMPARE(ledger.accounts()->rowCount(), 3);
         ledger.setFilterMode("paid");
         QCOMPARE(ledger.accounts()->rowCount(), 1);
         QCOMPARE(ledger.accounts()->idAt(0), asha);
         ledger.setFilterMode("all");
-        QCOMPARE(ledger.accounts()->rowCount(), 3);
+        QCOMPARE(ledger.accounts()->rowCount(), 4);
 
         ledger.setSortMode("name");
         QCOMPARE(ledger.accounts()->idAt(0), asha);
-        QCOMPARE(ledger.accounts()->idAt(1), meera);
-        QCOMPARE(ledger.accounts()->idAt(2), ravi);
+        QCOMPARE(ledger.accounts()->idAt(1), landlord);
+        QCOMPARE(ledger.accounts()->idAt(2), meera);
+        QCOMPARE(ledger.accounts()->idAt(3), ravi);
 
         // Selected sort order persists across restarts while filter defaults back to "all".
         Ledger reopened(dir.path());
         QCOMPARE(reopened.filterMode(), QString("all"));
         QCOMPARE(reopened.sortMode(), QString("name"));
         QCOMPARE(reopened.accounts()->idAt(0), asha);
-        QCOMPARE(reopened.accounts()->idAt(1), meera);
-        QCOMPARE(reopened.accounts()->idAt(2), ravi);
+        QCOMPARE(reopened.accounts()->idAt(1), landlord);
+        QCOMPARE(reopened.accounts()->idAt(2), meera);
+        QCOMPARE(reopened.accounts()->idAt(3), ravi);
 
         reopened.setSortMode("due");
     }
@@ -680,6 +697,9 @@ private slots:
         engine.rootContext()->setContextProperty(QStringLiteral("sync"), &sync);
         engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
         QVERIFY2(!engine.rootObjects().isEmpty(), "Main.qml failed to load");
+        QObject *win = engine.rootObjects().first();
+        QVERIFY(win->property("width").toInt() <= win->property("maxInitialWidth").toInt());
+        QVERIFY(win->property("height").toInt() <= win->property("maxInitialHeight").toInt());
 
         QQmlComponent moneyComponent(&engine, QUrl(QStringLiteral("qrc:/Money.qml")));
         QVERIFY2(moneyComponent.isReady(), qPrintable(moneyComponent.errorString()));

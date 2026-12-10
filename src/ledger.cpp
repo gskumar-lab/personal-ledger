@@ -281,6 +281,8 @@ void Ledger::recomputeTotals()
     m_toReceive = 0;
     m_toPay = 0;
     m_pendingCount = 0;
+    m_receiveCount = 0;
+    m_giveCount = 0;
     m_paidCount = 0;
     m_overdueCount = 0;
     m_dueSoonCount = 0;
@@ -292,10 +294,13 @@ void Ledger::recomputeTotals()
             continue;
         }
         ++m_pendingCount;
-        if (account.remaining() > 0)
+        if (account.remaining() > 0) {
             m_toReceive += account.remaining();
-        else
+            ++m_receiveCount;
+        } else {
             m_toPay += -account.remaining();
+            ++m_giveCount;
+        }
 
         const int days = account.daysUntil(today);
         if (days == INT_MAX)

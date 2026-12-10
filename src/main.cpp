@@ -31,19 +31,19 @@ int main(int argc, char *argv[])
         if (command == QLatin1String("export") && arguments.contains(QLatin1String("--pdf"))) {
             QGuiApplication app(argc, argv);
             app.setApplicationName(QStringLiteral("ledger-app"));
-            app.setApplicationVersion(QStringLiteral("0.4.3"));
+            app.setApplicationVersion(QStringLiteral("0.4.4"));
             return runCli(arguments);
         }
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
-        app.setApplicationVersion(QStringLiteral("0.4.3"));
+        app.setApplicationVersion(QStringLiteral("0.4.4"));
         return runCli(arguments);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ledger-app"));
     app.setApplicationDisplayName(QStringLiteral("Ledger"));
-    app.setApplicationVersion(QStringLiteral("0.4.3"));
+    app.setApplicationVersion(QStringLiteral("0.4.4"));
 
     // Matches the window to ledger-app.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
