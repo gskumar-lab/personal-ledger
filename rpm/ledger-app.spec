@@ -1,5 +1,5 @@
 Name:           ledger-app
-Version:        0.4.5
+Version:        0.4.6
 Release:        1%{?dist}
 Summary:        Track who owes you and who you owe, in the FinTUI ledger
 
@@ -45,6 +45,9 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Thu Dec 10 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.4.6-1
+- Update README for v0.4.5 features and remove legacy FinTUI script references
+
 * Thu Dec 10 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.4.5-1
 - Default payment direction from account balance and fix negative balance formatting
 - Unify header TO GIVE wording and scope WhatsApp reminders to receivables

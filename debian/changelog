@@ -1,3 +1,9 @@
+ledger-app (0.4.6-1) unstable; urgency=medium
+
+  * Update README for v0.4.5 features and remove legacy FinTUI script references.
+
+ -- Santhoshkumar G <gskumar25792@gmail.com>  Thu, 10 Dec 2026 14:59:00 +0530
+
 ledger-app (0.4.5-1) unstable; urgency=medium
 
   * Default payment direction from account balance and fix negative balance formatting.

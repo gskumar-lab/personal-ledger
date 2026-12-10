@@ -1,31 +1,34 @@
 # ledger-app
 
-The FinTUI ledger script (`~/.local/scripts/ledger-tui.sh`) as a
-keyboard-driven desktop app. It reads and writes the same
-`~/.fintui/data.json` as the shell script, so both can be used on the same
-data.
+A keyboard-driven desktop ledger app for tracking who owes you and who you owe,
+with payment history, due-date reminders, CSV/PDF exports, and Git sync.
 
 ![The ledger with a record selected](docs/screenshot.png)
 
 ## What it does
 
-- To-receive, to-give, and settled queues, with the balance, notes, and payment
-  history for the selected record.
-- Add, edit, and delete records.
+- **All** queue by default, plus **To receive**, **To give**, and **Settled**
+  queues; selecting a record shows its **Remaining**, **Initial**, and
+  **Received** / **Paid** amounts, due status, notes, action buttons, and
+  payment history.
+- Add, edit, and delete records with a **To receive** / **To give** selector in
+  the account dialog.
 - Remove individual payments from a record's history, behind a confirmation
-  step.
-- Log money received or given; a balance that reaches zero settles the record
-  exactly like the TUI.
-- Totals for money to receive and money to pay.
-- Reminders for overdue records and records due within seven days.
-- A WhatsApp reminder with the same message the TUI sends.
+  step (the initial balance entry cannot be removed separately).
+- Log money received or given (defaulting to the account's current direction);
+  a balance that reaches zero marks the record as settled.
+- Header totals for **TO RECEIVE** and **TO GIVE**, plus **Reminders** (`M`)
+  with a live count of overdue records and records due within seven days.
+- A WhatsApp reminder (`W`) with a pre-filled message for money owed to you.
 - Git sync after every change, with an autosync toggle in the Git panel, plus
-  manual sync and conflict resolution.
-- Export to **Summary CSV**, **Detailed Payments CSV**, and printable **PDF Statement** (`X`).
+  manual sync, remote management, and conflict resolution.
+- Export from the header **Export** button (`X`) to **Summary CSV**, **Detailed
+  Payments CSV**, and printable **PDF Statement**.
 - Undo and redo, live search, and sorting by due date, remaining balance,
-  name, or newest.
+  name, or newest (remembered between launches).
 - Five text sizes, adjustable with `Ctrl +`, `Ctrl −`, and `Ctrl 0`, or from
   the `Aa` menu beside Sort; the choice is remembered between launches.
+- Floating window and dialog dimensions fit within the available screen bounds.
 
 ## Easy Install (All Distributions)
 
@@ -139,6 +142,7 @@ sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
 | `Ctrl +` / `Ctrl −` | Larger or smaller text |
 | `Ctrl 0` | Reset text size |
 | `F5` | Reload the data file |
+| `Esc` | Close overlay or clear search |
 | `?` | All shortcuts |
 | `Q` | Quit |
 
@@ -166,7 +170,7 @@ ledger-app open
 `check` validates the data file and prints the totals and reminders. `export`
 writes a summary CSV (`--csv`), per-payment transactions CSV (`--payments-csv`),
 or printable PDF statement (`--pdf`). `skill install` installs a short skill
-that teaches an agent these commands. Both commands exit 0 on success and 1 on
+that teaches an agent these commands. Commands exit 0 on success and 1 on
 failure, with the reason on stderr.
 
 ## Where the data lives
@@ -175,10 +179,9 @@ failure, with the reason on stderr.
 for sync. The app never keeps a second copy: the file is the source of truth,
 and external edits are picked up while the window is open.
 
-The autosync preference, text size, and sort order are the only settings kept
-outside the data file, in `~/.config/ledger-app/ledger-app.ini` (or
-`$XDG_CONFIG_HOME`). The text size lives under `ui/textSize` and the sort order
-under `ui/sortMode`.
+The autosync preference (`sync/automatic`), text size (`ui/textSize`), and
+sort order (`ui/sortMode`) are the only settings kept outside the data file, in
+`~/.config/ledger-app/ledger-app.ini` (or `$XDG_CONFIG_HOME`).
 
 ## License
 
