@@ -25,10 +25,11 @@ Every account and transaction uses two physical directions:
 
 ## What it does
 
-- **50-50 Contacts split & Daybook view (`V`):** Switch between the **Contacts**
-  50-50 split (accounts list + passbook) and the **Daybook** cross-contact chronological
-  timeline (filterable by `You Gave` / `You Got`, date range, `#tag`, and search, with
-  period totals).
+- **50-50 Contacts split & Daybook view (`V` / `Ctrl+1`, `Ctrl+2`):** Switch between the
+  **Contacts** 50-50 split (accounts list + passbook) and the **Daybook** cross-contact
+  chronological timeline (filterable by `You Gave` / `You Got`, date range `Today` / `7d` /
+  `30d` / `This month`, `#tag`, and live search, with period totals, inline **Edit**, and
+  one-click **Open** to jump to the contact's passbook).
 - **Queues, tags & search:** **All** queue by default, plus **To receive**, **To give**,
   **Settled**, and **Overdue** (`1`–`5`); filter by **#tags** and live search (`/`), and sort
   by due date, remaining balance, name, or newest (remembered between launches).
@@ -57,7 +58,8 @@ Every account and transaction uses two physical directions:
 - **Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z`):** Full snapshot history with an inline **Undo**
   button in the status bar.
 - **Theme & layout:** Adapts automatically to light and dark Omarchy themes, follows Hyprland
-  window rounding, fits screen bounds, and provides a slide-in detail view on narrow windows.
+  window rounding, fits screen bounds, wraps header and Daybook filter controls cleanly at
+  larger text scales or narrow widths, and provides a slide-in detail view on narrow windows.
 
 ## Easy Install (All Distributions)
 
@@ -147,7 +149,7 @@ sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
 | `↑` `↓` | Move through the list |
 | `V` | Switch between Contacts and Daybook views |
 | `Ctrl+1` / `Ctrl+2` | Open Contacts / Daybook view |
-| `Space` / `Enter` | Log an entry on the selected record |
+| `Space` / `Enter` | Log an entry on the selected record (Contacts) or edit entry (Daybook) |
 | `A` | Add an account |
 | `E` | Edit the selected account |
 | `D` | Delete the selected account |
