@@ -1,36 +1,50 @@
 # ledger-app
 
-A keyboard-driven desktop & CLI ledger app for tracking who owes you and who you owe,
-with multi-entry transaction history, configurable reminders, CSV/PDF exports, and Git sync.
+A keyboard-driven desktop & CLI Khata and personal ledger app for tracking who owes you
+and who you owe, with `You Gave` / `You Got` entries, passbook running balances,
+single-contact & full PDF/CSV statements, configurable reminders, and Git sync.
 
 ![The ledger with a record selected](docs/screenshot.png)
 
+## How it works
+
+Every account and transaction uses two physical directions:
+
+- **You Gave (`gave`)** — money left your pocket (you lent them money, or you paid them back) → moves the balance toward **they owe you** (`+`).
+- **You Got (`got`)** — money came into your pocket (they paid you back, or you borrowed from them) → moves the balance toward **you owe them** (`−`).
+- **Remaining** = `Total You Gave − Total You Got` (zero marks the account as **Settled**).
+
 ## What it does
 
-- **All** queue by default, plus **To receive**, **To give**, **Settled**, and **Overdue**
-  queues; filter by **tags** and live search, and sort by due date, remaining balance,
-  name, or newest (remembered between launches).
-- **Simple Khata model (`You Gave` / `You Got`):** Every account and transaction uses
-  two intuitive actions — **You Gave** (money left you) and **You Got** (money came in) —
-  with exact integer minor-unit math (`qint64`) and a **Passbook** timeline showing the
-  running balance after every entry.
-- **Single-contact & full statements:** Export a per-contact **Statement** PDF directly
-  from the detail pane, or export **Summary CSV**, **Entries CSV**, and full **PDF Statement**
-  from **Export** (`X`).
-- **Dedicated Phone & Tags fields** in the account dialog, plus quick due-date chips
-  (`Today`, `+7d`, `+30d`, `Clear`).
-- **Quick entry actions:** `Full balance` and `Today` presets plus a live balance preview
-  showing when an entry settles to zero or flips direction.
-- **Header totals** for **TO RECEIVE**, **TO GIVE**, and **NET**, plus **Reminders** (`M`)
-  with configurable window (`3`, `7`, `14`, `30` days) and direct **Log** / **Remind** / **Open** actions.
-- **Editable & copyable WhatsApp reminder** (`W`) with a **Copy message** action.
-- **Settings** (`,`): customize currency symbol, upcoming reminder window, and text size.
-- **Git sync** (`G`) with autosync toggle, async remote adoption, and **smart 3-way JSON merge**
-  for concurrent edits across devices (with manual fallback when needed).
-- **Export** (`X`) to **Summary CSV**, **Entries CSV**, and printable **PDF Statement**.
-- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z`) plus an inline **Undo** button in the status bar.
-- **Responsive layout & theme adaptation:** automatically follows light and dark Omarchy themes
-  and adapts to narrow windows with a slide-in detail view.
+- **Queues, tags & search:** **All** queue by default, plus **To receive**, **To give**,
+  **Settled**, and **Overdue** (`1`–`5`); filter by **#tags** and live search (`/`), and sort
+  by due date, remaining balance, name, or newest (remembered between launches).
+- **Passbook timeline:** Selecting an account shows **Remaining**, **Total You Gave**,
+  **Total You Got**, due status, phone, tags, notes, **`− You Gave`** / **`+ You Got`**
+  quick buttons, and a **Passbook** list with the running balance after every entry.
+- **Edit & remove entries:** Add or edit any entry (date, amount, direction, description)
+  or remove individual entries behind a confirmation step (the last remaining entry is protected).
+- **Quick entry helpers:** **Settle full balance** and **Today** presets, plus a plain-English
+  **AFTER THIS** preview showing who owes whom, `SETTLES`, or `FLIPS WHO OWES`.
+- **Account details & dates:** Dedicated **Phone** and **Tags** fields plus quick due-date
+  chips (`Today`, `+7d`, `+30d`, `Clear`).
+- **Header totals & Reminders (`M`):** Live **TO RECEIVE**, **TO GIVE**, and **NET** totals,
+  plus **Reminders** for overdue and upcoming accounts (configurable `3`, `7`, `14`, or `30`
+  days) with direct **Log**, **Remind**, and **Open** actions.
+- **WhatsApp reminder (`W`):** Pre-filled, editable reminder message with **Copy message**
+  and one-click **Open WhatsApp**.
+- **Single-contact & full exports (`X`):** Export a per-contact passbook **Statement** PDF
+  directly from the detail pane, or export **Summary CSV**, **Entries CSV** (with running
+  balance), and full **PDF Statement**.
+- **Git sync (`G`):** Automatic sync after every change (toggleable), async remote adoption,
+  and **smart 3-way JSON merge** for concurrent edits across devices (falling back to manual
+  conflict resolution when needed).
+- **Settings (`,`):** Customize currency symbol (`₹`, `$`, `€`, `£`, `¥`, or custom),
+  upcoming reminder window, and text size (`Ctrl +`, `Ctrl −`, `Ctrl 0`, or the `Aa` menu).
+- **Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z`):** Full snapshot history with an inline **Undo**
+  button in the status bar.
+- **Theme & layout:** Adapts automatically to light and dark Omarchy themes, follows Hyprland
+  window rounding, fits screen bounds, and provides a slide-in detail view on narrow windows.
 
 ## Easy Install (All Distributions)
 
@@ -46,6 +60,14 @@ git clone https://github.com/gskumar-lab/personal-ledger.git
 cd personal-ledger
 ./bin/install
 ```
+<details>
+<summary>Manual dependency install & makepkg build</summary>
+
+```bash
+sudo pacman -S --needed base-devel qt6-base qt6-declarative qt6-wayland xdg-desktop-portal git
+cd pkgbuild && makepkg -fsi
+```
+</details>
 
 ### 2. Debian / Ubuntu / Linux Mint / Pop!_OS
 ```bash
@@ -54,6 +76,22 @@ git clone https://github.com/gskumar-lab/personal-ledger.git
 cd personal-ledger
 ./bin/install
 ```
+<details>
+<summary>Manual dependency install & .deb build</summary>
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  git g++ make qmake6 qt6-base-dev qt6-declarative-dev \
+  qml6-module-qtquick qml6-module-qtquick-window \
+  qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+  qml6-module-qtquick-templates qml6-module-qtqml-models \
+  qml6-module-qtqml-workerscript libxkbcommon-dev xdg-desktop-portal
+
+./debian/build-deb.sh
+sudo apt install -y --no-install-recommends ./build/ledger-app_*.deb
+```
+</details>
 
 ### 3. Fedora / RHEL / CentOS / Rocky Linux / AlmaLinux
 ```bash
@@ -62,6 +100,15 @@ git clone https://github.com/gskumar-lab/personal-ledger.git
 cd personal-ledger
 ./bin/install
 ```
+<details>
+<summary>Manual dependency install & .rpm build</summary>
+
+```bash
+sudo dnf install -y gcc-c++ make rpm-build qt6-qtbase-devel qt6-qtdeclarative-devel git xdg-desktop-portal
+./rpm/build-rpm.sh
+sudo dnf install -y build/rpmbuild/RPMS/*/*.rpm
+```
+</details>
 
 ### 4. openSUSE / SUSE
 ```bash
@@ -70,6 +117,15 @@ git clone https://github.com/gskumar-lab/personal-ledger.git
 cd personal-ledger
 ./bin/install
 ```
+<details>
+<summary>Manual dependency install & .rpm build</summary>
+
+```bash
+sudo zypper install -y gcc-c++ make rpm-build qt6-base-devel qt6-declarative-devel git xdg-desktop-portal
+./rpm/build-rpm.sh
+sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
+```
+</details>
 
 ## Shortcuts
 
@@ -80,7 +136,7 @@ cd personal-ledger
 | `A` | Add an account |
 | `E` | Edit the selected account |
 | `D` | Delete the selected account |
-| `R` | Remove the latest entry (history rows also have Edit / Remove) |
+| `R` | Remove the latest entry (passbook rows also have Edit / Remove) |
 | `W` | WhatsApp reminder |
 | `M` | Reminders |
 | `S` | Sort order |
@@ -108,13 +164,14 @@ cd personal-ledger
 
 ## Command line
 
-The same binary works without a display, for agents and scripts:
+The same binary works headless for scripts and agents (`--data-dir DIR` targets a custom
+directory, `--json` outputs structured JSON, and commands exit `0` on success):
 
 ```sh
 ledger-app check --json
-ledger-app list --filter receive --json
+ledger-app list --filter receive --tag rent --json
 ledger-app reminders --json
-ledger-app add --name "Asha" --amount 500 --due 2026-12-20 --tags rent --json
+ledger-app add --name "Asha" --amount 500 --due 2026-12-20 --phone 919876543210 --tags rent --json
 ledger-app pay --id <ID> --type got --amount 200 --desc "UPI" --json
 ledger-app export --csv ~/Documents/summary.csv --json
 ledger-app export --payments-csv ~/Documents/entries.csv --json
