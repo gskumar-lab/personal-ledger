@@ -6,6 +6,14 @@ single-contact & full PDF/CSV statements, configurable reminders, and Git sync.
 
 ![The ledger with a record selected](docs/screenshot.png)
 
+<details>
+<summary>More screenshots (You Gave / You Got &amp; Settings)</summary>
+
+![Recording a You Got entry with live balance preview](docs/screenshot-entry.png)
+![Settings dialog for currency, reminder window, and text size](docs/screenshot-settings.png)
+
+</details>
+
 ## How it works
 
 Every account and transaction uses two physical directions:

@@ -38,9 +38,9 @@ Rectangle {
 
         ColumnLayout {
             x: 24
-            y: 24
+            y: 18
             width: scroll.availableWidth - 48
-            spacing: 16
+            spacing: 12
 
             Text {
                 visible: !ledger.hasSelection
