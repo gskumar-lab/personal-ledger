@@ -24,6 +24,7 @@ class Theme : public QObject {
     Q_PROPERTY(QColor yellow READ yellow NOTIFY changed)
     Q_PROPERTY(QColor blue READ blue NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(bool isDark READ isDark NOTIFY changed)
 
 public:
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr,
@@ -42,6 +43,7 @@ public:
     QColor yellow() const { return m_yellow; }
     QColor blue() const { return m_blue; }
     int radius() const { return m_radius; }
+    bool isDark() const;
 
     static QColor readColor(const QString &path, const QString &key);
 

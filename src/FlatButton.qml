@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import "Style.js" as Style
 
-// Quiet button for secondary actions.
 Button {
     id: control
 
@@ -29,8 +28,8 @@ Button {
 
     background: Rectangle {
         radius: Math.min(4, theme.radius)
-        color: control.pressed ? Qt.rgba(1, 1, 1, 0.10)
-             : control.hovered ? Qt.rgba(1, 1, 1, 0.06)
+        color: control.pressed ? Style.tint(0.10)
+             : control.hovered ? Style.tint(0.06)
              : "transparent"
         border.width: control.active ? 1 : 0
         border.color: theme.accent

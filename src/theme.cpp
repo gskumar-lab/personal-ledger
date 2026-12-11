@@ -97,6 +97,17 @@ QColor Theme::accentForeground() const
     return luminance > .179 ? QColor(Qt::black) : QColor(Qt::white);
 }
 
+bool Theme::isDark() const
+{
+    auto linear = [](double value) {
+        return value <= .04045 ? value / 12.92 : std::pow((value + .055) / 1.055, 2.4);
+    };
+    const double luminance = .2126 * linear(m_background.redF())
+                             + .7152 * linear(m_background.greenF())
+                             + .0722 * linear(m_background.blueF());
+    return luminance <= 0.4;
+}
+
 void Theme::reload()
 {
     refreshRounding();

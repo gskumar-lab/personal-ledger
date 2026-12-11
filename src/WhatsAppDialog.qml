@@ -3,15 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-// Drafts the same reminder message the TUI sends, opens wa.me in the browser,
-// and keeps the number editable in case the notes hold none.
 Dialog {
     id: dialog
 
     property string accountId
     property string accountName
     property string accountInfo
-    property string message
     property string errorText
 
     width: Math.min(Style.dp(560), Overlay.overlay ? Overlay.overlay.width - 48 : 560)
@@ -25,9 +22,9 @@ Dialog {
     function openFor(account) {
         accountId = account.id;
         accountName = account.name;
-        accountInfo = account.info;
-        message = ledger.whatsappMessage(account.id);
-        phoneField.text = account.phone;
+        accountInfo = account.info || "";
+        messageField.text = ledger.whatsappMessage(account.id);
+        phoneField.text = account.phone || "";
         errorText = "";
         open();
     }
@@ -41,7 +38,7 @@ Dialog {
         color: theme.panel
         radius: Math.min(8, theme.radius)
         border.width: 1
-        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+        border.color: Style.borderTint(0.12)
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
@@ -51,7 +48,7 @@ Dialog {
         spacing: 14
 
         Text {
-            text: qsTr("WhatsApp reminder")
+            text: qsTr("Send reminder")
             color: theme.foreground
             font.pixelSize: Style.fs(20)
             font.bold: true
@@ -60,7 +57,7 @@ Dialog {
         }
 
         Text {
-            text: qsTr("Send to %1").arg(dialog.accountName)
+            text: qsTr("To %1").arg(dialog.accountName)
             color: theme.muted
             font.pixelSize: Style.fs(13)
             elide: Text.ElideRight
@@ -91,14 +88,9 @@ Dialog {
             Field {
                 id: phoneField
                 Layout.fillWidth: true
-                placeholderText: qsTr("919876543210")
+                placeholderText: qsTr("Country code + digits, e.g. 919876543210")
                 inputMethodHints: Qt.ImhDigitsOnly
                 onAccepted: dialog.send()
-            }
-            Text {
-                text: qsTr("Country code first, digits only.")
-                color: theme.muted
-                font.pixelSize: Style.fs(11)
             }
         }
 
@@ -106,32 +98,16 @@ Dialog {
             Layout.fillWidth: true
             spacing: 5
             Text {
-                text: qsTr("MESSAGE")
+                text: qsTr("MESSAGE (EDITABLE)")
                 color: theme.muted
                 font.pixelSize: Style.fs(11)
                 font.bold: true
                 font.letterSpacing: 0.8
             }
-            Rectangle {
+            NotesField {
+                id: messageField
                 Layout.fillWidth: true
                 Layout.preferredHeight: Style.dp(116)
-                radius: Math.min(4, theme.radius)
-                color: Qt.rgba(1, 1, 1, 0.04)
-                border.width: 1
-                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                      theme.foreground.b, 0.12)
-                ScrollView {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    clip: true
-                    Text {
-                        width: phoneField.width - 20
-                        text: dialog.message
-                        color: theme.foreground
-                        font.pixelSize: Style.fs(13)
-                        wrapMode: Text.Wrap
-                    }
-                }
             }
         }
 
@@ -147,6 +123,17 @@ Dialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+            FlatButton {
+                text: qsTr("Copy message")
+                onClicked: {
+                    var prevStart = messageField.selectionStart;
+                    var prevEnd = messageField.selectionEnd;
+                    messageField.selectAll();
+                    messageField.copy();
+                    messageField.select(prevStart, prevEnd);
+                    ledger.setNotice(qsTr("Reminder message copied to clipboard."), "success");
+                }
+            }
             Item { Layout.fillWidth: true }
             FlatButton {
                 text: qsTr("Cancel")
@@ -161,7 +148,7 @@ Dialog {
 
     function send() {
         errorText = "";
-        var error = ledger.openWhatsapp(accountId, phoneField.text);
+        var error = ledger.openWhatsapp(accountId, phoneField.text, messageField.text);
         if (error.length > 0) {
             errorText = error;
             return;

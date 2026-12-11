@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="AccountDialog.qml">AccountDialog.qml</file>
+        <file alias="AccountListPane.qml">AccountListPane.qml</file>
         <file alias="AccentButton.qml">AccentButton.qml</file>
         <file alias="Chip.qml">Chip.qml</file>
         <file alias="ChoiceButton.qml">ChoiceButton.qml</file>
@@ -10,12 +11,16 @@
         <file alias="DueLine.qml">DueLine.qml</file>
         <file alias="ExportDialog.qml">ExportDialog.qml</file>
         <file alias="Field.qml">Field.qml</file>
+        <file alias="FilterBar.qml">FilterBar.qml</file>
         <file alias="FlatButton.qml">FlatButton.qml</file>
+        <file alias="HeaderBar.qml">HeaderBar.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
         <file alias="Money.qml">Money.qml</file>
         <file alias="NotesField.qml">NotesField.qml</file>
         <file alias="PaymentDialog.qml">PaymentDialog.qml</file>
         <file alias="RemindersDialog.qml">RemindersDialog.qml</file>
+        <file alias="SettingsDialog.qml">SettingsDialog.qml</file>
+        <file alias="StatusBar.qml">StatusBar.qml</file>
         <file alias="SyncDialog.qml">SyncDialog.qml</file>
         <file alias="WhatsAppDialog.qml">WhatsAppDialog.qml</file>
         <file alias="format.js">format.js</file>

@@ -55,7 +55,7 @@ Dialog {
         color: theme.panel
         radius: Math.min(8, theme.radius)
         border.width: 1
-        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+        border.color: Style.borderTint(0.12)
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
@@ -107,8 +107,7 @@ Dialog {
             radius: Math.min(4, theme.radius)
             color: theme.darkerBackground
             border.width: 1
-            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                  theme.foreground.b, 0.10)
+            border.color: Style.borderTint(0.10)
 
             RowLayout {
                 id: autoSyncRow
@@ -340,8 +339,7 @@ Dialog {
                 radius: Math.min(4, theme.radius)
                 color: theme.darkerBackground
                 border.width: 1
-                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                      theme.foreground.b, 0.12)
+                border.color: Style.borderTint(0.12)
 
                 Flickable {
                     id: logFlick

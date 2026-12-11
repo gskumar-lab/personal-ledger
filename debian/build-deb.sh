@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Helper to build a Debian package (.deb) directly
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PKG_VER="0.4.6"
+PKG_VER="0.5.0"
 ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
 if [ "$ARCH" = "x86_64" ]; then ARCH="amd64"; fi
 
@@ -34,9 +34,10 @@ Architecture: ${ARCH}
 Maintainer: SanthoshKumar G <gskumar25792@gmail.com>
 Depends: libc6, libqt6core6t64 | libqt6core6, libqt6gui6t64 | libqt6gui6, libqt6dbus6t64 | libqt6dbus6, libqt6quick6, libqt6quickcontrols2-6, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtqml-models, qml6-module-qtqml-workerscript
 Recommends: git, xdg-desktop-portal
-Description: Keyboard-driven desktop app for the FinTUI ledger
- Track who owes you and who you owe in ~/.fintui/data.json with live
- search, undo/redo, reminders, WhatsApp drafts, CSV export, and Git sync.
+Description: Keyboard-driven desktop Khata and personal ledger app
+ Track who owes you and who you owe with You Gave / You Got entries,
+ passbook running balances, reminders, WhatsApp drafts, CSV/PDF export,
+ and Git cloud sync.
 EOF
 
 dpkg-deb --build --root-owner-group "$TARGET_DIR" "$ROOT_DIR/build/ledger-app_${PKG_VER}_${ARCH}.deb"

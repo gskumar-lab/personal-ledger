@@ -1,15 +1,13 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QJsonArray>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "account.h"
 
-// The filtered, sorted view of the ledger that the window lists. The model
-// owns no data of its own: Ledger rebuilds it from the JSON document, so the
-// file stays the single source of truth.
+// The filtered, sorted view of the ledger that the window lists.
 class AccountsModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
@@ -30,7 +28,9 @@ public:
         OverdueRole,
         DueSoonRole,
         PhoneRole,
-        PaymentCountRole
+        TagsRole,
+        TagsTextRole,
+        EntryCountRole
     };
     Q_ENUM(Role)
 
@@ -40,14 +40,18 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void setAccounts(const QJsonArray &accounts);
+    void setAccounts(const QVector<Account> &accounts);
     void setFilter(const QString &filter);
+    void setTagFilter(const QString &tag);
     void setSort(const QString &sort);
     void setSearch(const QString &search);
+    void setReminderDays(int days);
 
     QString filter() const { return m_filter; }
+    QString tagFilter() const { return m_tagFilter; }
     QString sortMode() const { return m_sort; }
     QString search() const { return m_search; }
+    int reminderDays() const { return m_reminderDays; }
 
     int revision() const { return m_revision; }
 
@@ -63,10 +67,12 @@ private:
     void rebuild();
     QVariant roleValue(const Account &account, int role) const;
 
-    QJsonArray m_source;
+    QVector<Account> m_source;
     QVector<Account> m_accounts;
     QString m_filter = QStringLiteral("all");
+    QString m_tagFilter;
     QString m_sort = QStringLiteral("due");
     QString m_search;
+    int m_reminderDays = 7;
     int m_revision = 0;
 };

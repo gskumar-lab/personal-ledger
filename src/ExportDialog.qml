@@ -3,12 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-// Export asks the portal for a location, but keeps a plain path field so the
-// file can still be written when no portal is running.
 Dialog {
     id: dialog
 
     property string format: "csv"
+    property string accountId: ""
+    property string accountName: ""
     property string errorText
     property bool customPath: false
 
@@ -20,28 +20,38 @@ Dialog {
     anchors.centerIn: parent
     closePolicy: Popup.CloseOnEscape
 
-    signal nothing()
-
     function setFormat(nextFormat) {
         if (dialog.format === nextFormat)
             return;
         dialog.format = nextFormat;
         dialog.errorText = "";
         if (!dialog.customPath) {
-            pathField.text = ledger.defaultExportPath(nextFormat);
+            pathField.text = ledger.defaultExportPath(nextFormat, dialog.accountId);
         } else {
             var current = pathField.text.trim();
             if (current.length > 0) {
-                var ext = nextFormat === "pdf" ? ".pdf" : ".csv";
+                var ext = (nextFormat === "pdf" || nextFormat === "account_pdf") ? ".pdf" : ".csv";
                 pathField.text = current.replace(/\.(csv|pdf)$/i, "") + ext;
             }
         }
     }
 
     function openDialog() {
+        dialog.accountId = "";
+        dialog.accountName = "";
         dialog.format = "csv";
         dialog.customPath = false;
         pathField.text = ledger.defaultExportPath(dialog.format);
+        errorText = "";
+        open();
+    }
+
+    function openForAccount(account) {
+        dialog.accountId = account.id;
+        dialog.accountName = account.name;
+        dialog.format = "account_pdf";
+        dialog.customPath = false;
+        pathField.text = ledger.defaultExportPath("account_pdf", account.id);
         errorText = "";
         open();
     }
@@ -63,7 +73,7 @@ Dialog {
         color: theme.panel
         radius: Math.min(8, theme.radius)
         border.width: 1
-        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+        border.color: Style.borderTint(0.12)
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
@@ -73,7 +83,9 @@ Dialog {
         spacing: 14
 
         Text {
-            text: qsTr("Export ledger")
+            text: dialog.format === "account_pdf"
+                  ? qsTr("Export statement for %1").arg(dialog.accountName)
+                  : qsTr("Export ledger")
             color: theme.foreground
             font.pixelSize: Style.fs(20)
             font.bold: true
@@ -82,11 +94,13 @@ Dialog {
         }
 
         Text {
-            text: dialog.format === "pdf"
-                ? qsTr("Printable statement with totals, balances, and payment history.")
-                : dialog.format === "payments"
-                    ? qsTr("One row per payment across all records, with dates and notes.")
-                    : qsTr("One row per record, with its payments summarized in the totals.")
+            text: dialog.format === "account_pdf"
+                ? qsTr("Passbook PDF statement with Total You Gave, Total You Got, and running balance.")
+                : dialog.format === "pdf"
+                    ? qsTr("Printable statement with totals, balances, and passbook history.")
+                    : dialog.format === "payments"
+                        ? qsTr("One row per transaction entry across all accounts, including running balance.")
+                        : qsTr("One row per account, with Total You Gave, Total You Got, and Remaining.")
             color: theme.muted
             font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
@@ -94,6 +108,7 @@ Dialog {
         }
 
         ColumnLayout {
+            visible: dialog.accountId.length === 0
             Layout.fillWidth: true
             spacing: 5
             Text {
@@ -114,7 +129,7 @@ Dialog {
                 }
                 ChoiceButton {
                     Layout.fillWidth: true
-                    text: qsTr("Payments CSV")
+                    text: qsTr("Entries CSV")
                     active: dialog.format === "payments"
                     onClicked: dialog.setFormat("payments")
                 }
@@ -143,17 +158,17 @@ Dialog {
                 Field {
                     id: pathField
                     Layout.fillWidth: true
-                    placeholderText: dialog.format === "pdf"
-                        ? qsTr("/home/you/statement.pdf")
+                    placeholderText: (dialog.format === "pdf" || dialog.format === "account_pdf")
+                        ? qsTr("/home/you/Documents/statement.pdf")
                         : dialog.format === "payments"
-                            ? qsTr("/home/you/payments.csv")
-                            : qsTr("/home/you/ledger.csv")
+                            ? qsTr("/home/you/Documents/entries.csv")
+                            : qsTr("/home/you/Documents/ledger.csv")
                     onTextEdited: dialog.customPath = true
                     onAccepted: dialog.save()
                 }
                 FlatButton {
                     text: qsTr("Browse…")
-                    onClicked: ledger.chooseExportPath(dialog.format)
+                    onClicked: ledger.chooseExportPath(dialog.format, dialog.accountId)
                 }
             }
         }
@@ -184,7 +199,8 @@ Dialog {
 
     function save() {
         errorText = "";
-        var error = dialog.format === "pdf" ? ledger.exportPdf(pathField.text)
+        var error = dialog.format === "account_pdf" ? ledger.exportAccountPdf(dialog.accountId, pathField.text)
+                  : dialog.format === "pdf" ? ledger.exportPdf(pathField.text)
                   : dialog.format === "payments" ? ledger.exportPaymentsCsv(pathField.text)
                                                  : ledger.exportCsv(pathField.text);
         if (error.length > 0) {

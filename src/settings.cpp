@@ -5,11 +5,9 @@
 #include <algorithm>
 
 namespace {
-// A short, predictable ladder: enough range for a small laptop or a large
-// monitor without letting a stray keypress make the window unusable.
 const QList<int> kSteps{85, 100, 115, 130, 150};
-const int kDefault = 100;
-
+const int kDefaultTextSize = 100;
+const int kDefaultReminderDays = 7;
 } // namespace
 
 Settings::Settings(QObject *parent)
@@ -17,7 +15,17 @@ Settings::Settings(QObject *parent)
 {
     QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                        QStringLiteral("ledger-app"), QStringLiteral("ledger-app"));
-    m_textSize = nearestStep(settings.value(QStringLiteral("ui/textSize"), kDefault).toInt());
+    m_textSize = nearestStep(settings.value(QStringLiteral("ui/textSize"), kDefaultTextSize).toInt());
+
+    const QString savedCurrency = settings.value(QStringLiteral("ledger/currency"),
+                                                 QStringLiteral("₹")).toString().trimmed();
+    if (!savedCurrency.isEmpty())
+        m_currency = savedCurrency.left(4);
+
+    bool ok = false;
+    const int savedDays = settings.value(QStringLiteral("ledger/reminderDays"),
+                                         kDefaultReminderDays).toInt(&ok);
+    m_reminderDays = ok ? qBound(1, savedDays, 90) : kDefaultReminderDays;
 }
 
 int Settings::nearestStep(int percent)
@@ -39,6 +47,32 @@ void Settings::setTextSize(int percent)
     emit textSizeChanged();
 }
 
+void Settings::setCurrency(const QString &symbol)
+{
+    const QString cleaned = symbol.trimmed().left(4);
+    if (cleaned.isEmpty() || cleaned == m_currency)
+        return;
+    m_currency = cleaned;
+    save();
+    emit currencyChanged();
+}
+
+QStringList Settings::currencyPresets() const
+{
+    return {QStringLiteral("₹"), QStringLiteral("$"), QStringLiteral("€"),
+            QStringLiteral("£"), QStringLiteral("¥")};
+}
+
+void Settings::setReminderDays(int days)
+{
+    const int clamped = qBound(1, days, 90);
+    if (clamped == m_reminderDays)
+        return;
+    m_reminderDays = clamped;
+    save();
+    emit reminderDaysChanged();
+}
+
 void Settings::increaseTextSize()
 {
     const int index = kSteps.indexOf(m_textSize);
@@ -53,7 +87,7 @@ void Settings::decreaseTextSize()
 
 void Settings::resetTextSize()
 {
-    setTextSize(kDefault);
+    setTextSize(kDefaultTextSize);
 }
 
 QVariantList Settings::textSizes() const
@@ -70,4 +104,6 @@ void Settings::save() const
     QSettings settings(QSettings::IniFormat, QSettings::UserScope,
                        QStringLiteral("ledger-app"), QStringLiteral("ledger-app"));
     settings.setValue(QStringLiteral("ui/textSize"), m_textSize);
+    settings.setValue(QStringLiteral("ledger/currency"), m_currency);
+    settings.setValue(QStringLiteral("ledger/reminderDays"), m_reminderDays);
 }

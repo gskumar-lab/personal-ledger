@@ -1,6 +1,5 @@
 #include "accountsmodel.h"
 
-#include <QLocale>
 #include <algorithm>
 
 AccountsModel::AccountsModel(QObject *parent) : QAbstractListModel(parent) {}
@@ -32,10 +31,12 @@ QHash<int, QByteArray> AccountsModel::roleNames() const
             {OverdueRole, "overdue"},
             {DueSoonRole, "dueSoon"},
             {PhoneRole, "phone"},
-            {PaymentCountRole, "paymentCount"}};
+            {TagsRole, "tags"},
+            {TagsTextRole, "tagsText"},
+            {EntryCountRole, "entryCount"}};
 }
 
-void AccountsModel::setAccounts(const QJsonArray &accounts)
+void AccountsModel::setAccounts(const QVector<Account> &accounts)
 {
     m_source = accounts;
     rebuild();
@@ -46,6 +47,15 @@ void AccountsModel::setFilter(const QString &filter)
     if (filter == m_filter)
         return;
     m_filter = filter;
+    rebuild();
+}
+
+void AccountsModel::setTagFilter(const QString &tag)
+{
+    const QString cleaned = tag.trimmed();
+    if (cleaned == m_tagFilter)
+        return;
+    m_tagFilter = cleaned;
     rebuild();
 }
 
@@ -62,6 +72,15 @@ void AccountsModel::setSearch(const QString &search)
     if (search == m_search)
         return;
     m_search = search;
+    rebuild();
+}
+
+void AccountsModel::setReminderDays(int days)
+{
+    const int clamped = qBound(1, days, 90);
+    if (clamped == m_reminderDays)
+        return;
+    m_reminderDays = clamped;
     rebuild();
 }
 
@@ -86,59 +105,82 @@ QVariantMap AccountsModel::get(int row) const
 {
     if (row < 0 || row >= m_accounts.size())
         return {};
-    return m_accounts.at(row).toMap();
+    return m_accounts.at(row).toMap(QDate::currentDate(), m_reminderDays);
 }
 
 void AccountsModel::rebuild()
 {
-    const bool wasEmpty = m_accounts.isEmpty();
     beginResetModel();
     m_accounts.clear();
 
-    QVector<Account> all;
-    all.reserve(m_source.size());
-    for (const auto &value : m_source)
-        all.append(accountFromJson(value.toObject()));
-
+    const QDate today = QDate::currentDate();
     const QString search = m_search.trimmed().toLower();
-    for (const auto &account : all) {
-        if (m_filter == QLatin1String("pending") && account.settled())
+    const QString tagNeedle = m_tagFilter.trimmed().toLower();
+
+    for (const auto &account : m_source) {
+        const qint64 rem = account.remainingMinor();
+        const bool settled = (rem == 0);
+        const int days = account.daysUntil(today);
+
+        if (m_filter == QLatin1String("pending") && settled)
             continue;
-        if (m_filter == QLatin1String("receive") && (account.settled() || account.remaining() <= 0))
+        if (m_filter == QLatin1String("receive") && (settled || rem <= 0))
             continue;
-        if (m_filter == QLatin1String("give") && (account.settled() || account.remaining() > 0))
+        if (m_filter == QLatin1String("give") && (settled || rem >= 0))
             continue;
-        if (m_filter == QLatin1String("paid") && !account.settled())
+        if (m_filter == QLatin1String("paid") && !settled)
             continue;
+        if (m_filter == QLatin1String("overdue") && (settled || days == INT_MAX || days >= 0))
+            continue;
+        if (m_filter == QLatin1String("due_soon")
+            && (settled || days == INT_MAX || days < 0 || days > m_reminderDays)) {
+            continue;
+        }
+
+        if (!tagNeedle.isEmpty()) {
+            bool hasTag = false;
+            for (const QString &tag : account.tags) {
+                if (tag.toLower() == tagNeedle) {
+                    hasTag = true;
+                    break;
+                }
+            }
+            if (!hasTag)
+                continue;
+        }
+
         if (!search.isEmpty()) {
-            QString haystack = account.name + QLatin1Char('\n') + account.info + QLatin1Char('\n')
-                               + account.dueDate + QLatin1Char('\n') + account.id;
-            for (const auto &payment : account.payments)
-                haystack += QLatin1Char('\n') + payment.desc + QLatin1Char(' ') + payment.type;
+            QString haystack = account.name + QLatin1Char('\n') + account.phone + QLatin1Char('\n')
+                               + account.info + QLatin1Char('\n') + account.dueDate + QLatin1Char('\n')
+                               + account.tags.join(QLatin1Char(' ')) + QLatin1Char('\n') + account.id;
+            for (const auto &entry : account.entries)
+                haystack += QLatin1Char('\n') + entry.desc + QLatin1Char(' ') + entry.type;
             if (!haystack.toLower().contains(search))
                 continue;
         }
         m_accounts.append(account);
     }
 
-    const QDate today = QDate::currentDate();
     if (m_sort == QLatin1String("name")) {
         std::stable_sort(m_accounts.begin(), m_accounts.end(), [](const Account &a, const Account &b) {
             return QString::localeAwareCompare(a.name, b.name) < 0;
         });
     } else if (m_sort == QLatin1String("remaining")) {
         std::stable_sort(m_accounts.begin(), m_accounts.end(), [](const Account &a, const Account &b) {
-            return a.remaining() > b.remaining();
+            return a.remainingMinor() > b.remainingMinor();
         });
     } else if (m_sort == QLatin1String("newest")) {
         std::stable_sort(m_accounts.begin(), m_accounts.end(), [](const Account &a, const Account &b) {
-            return a.id.toLongLong() > b.id.toLongLong();
+            if (a.createdAt != b.createdAt)
+                return a.createdAt > b.createdAt;
+            return a.id > b.id;
         });
     } else {
-        // Due date first, records without one last, like sort_by(.due_date).
         std::stable_sort(m_accounts.begin(), m_accounts.end(), [&today](const Account &a, const Account &b) {
             const int left = a.daysUntil(today), right = b.daysUntil(today);
-            return left < right;
+            if (left != right)
+                return left < right;
+            return QString::localeAwareCompare(a.name, b.name) < 0;
         });
     }
 
@@ -146,43 +188,46 @@ void AccountsModel::rebuild()
     ++m_revision;
     emit revisionChanged();
     emit countChanged();
-    if (wasEmpty && !m_accounts.isEmpty())
-        emit countChanged();
 }
 
 QVariant AccountsModel::roleValue(const Account &account, int role) const
 {
     const QDate today = QDate::currentDate();
     const int days = account.daysUntil(today);
+    const bool settled = account.settled();
     switch (role) {
     case IdRole:
         return account.id;
     case NameRole:
         return account.name;
     case AmountRole:
-        return account.amount;
+        return minorToDouble(account.totalGaveMinor());
     case AmountPaidRole:
-        return account.amountPaid;
+        return minorToDouble(account.totalGotMinor());
     case RemainingRole:
-        return account.remaining();
+        return minorToDouble(account.remainingMinor());
     case DueDateRole:
         return account.dueDate;
     case InfoRole:
         return account.info;
     case StatusRole:
-        return account.status;
+        return account.status();
     case PaidRole:
-        return account.settled();
+        return settled;
     case DaysUntilRole:
         return days;
     case OverdueRole:
-        return !account.settled() && days != INT_MAX && days < 0;
+        return !settled && days != INT_MAX && days < 0;
     case DueSoonRole:
-        return !account.settled() && days != INT_MAX && days >= 0 && days <= 7;
+        return !settled && days != INT_MAX && days >= 0 && days <= m_reminderDays;
     case PhoneRole:
-        return account.phone();
-    case PaymentCountRole:
-        return account.payments.size();
+        return account.effectivePhone();
+    case TagsRole:
+        return account.tags;
+    case TagsTextRole:
+        return account.tags.join(QStringLiteral(", "));
+    case EntryCountRole:
+        return account.entries.size();
     default:
         return {};
     }

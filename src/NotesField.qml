@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "Style.js" as Style
 
-// Multi-line notes, with the same frame as Field.
 TextArea {
     id: control
 
@@ -16,11 +15,9 @@ TextArea {
     selectByMouse: true
 
     background: Rectangle {
-        color: Qt.rgba(1, 1, 1, 0.04)
+        color: Style.tint(0.04)
         radius: Math.min(4, theme.radius)
         border.width: 1
-        border.color: control.activeFocus ? theme.accent
-                                          : Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                                    theme.foreground.b, 0.18)
+        border.color: control.activeFocus ? theme.accent : Style.borderTint(0.18)
     }
 }

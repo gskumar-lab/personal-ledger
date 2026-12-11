@@ -11,6 +11,7 @@ HEADERS += \
     src/filepicker.h \
     src/gitsync.h \
     src/ledger.h \
+    src/merge.h \
     src/portalfilepicker.h \
     src/settings.h \
     src/theme.h

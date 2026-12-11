@@ -1,7 +1,7 @@
 Name:           ledger-app
-Version:        0.4.6
+Version:        0.5.0
 Release:        1%{?dist}
-Summary:        Track who owes you and who you owe, in the FinTUI ledger
+Summary:        Keyboard-driven desktop Khata and personal ledger app
 
 License:        MIT
 URL:            https://github.com/gskumar-lab/personal-ledger
@@ -18,9 +18,9 @@ Recommends:     git
 Recommends:     xdg-desktop-portal
 
 %description
-A keyboard-driven desktop app for the FinTUI ledger (~/.fintui/data.json),
-supporting pending/settled accounts, payments, reminders, WhatsApp drafts,
-CSV export, and Git cloud sync.
+A keyboard-driven desktop Khata and personal ledger app supporting You Gave /
+You Got entries, passbook running balances, reminders, WhatsApp drafts,
+CSV/PDF statements, and Git cloud sync.
 
 %prep
 %setup -q
@@ -45,6 +45,12 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Fri Dec 11 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.5.0-1
+- Redesign data schema v2 with minor-unit integer math, UUIDs, phone, tags, and You Gave / You Got entries
+- Add passbook running balances, single-contact PDF statements, Settings dialog, and tag/overdue filtering
+- Add smart 3-way JSON merge for Git sync, async remote adoption, and expanded CLI commands
+- Support light/dark Omarchy themes, responsive narrow layout, and editable/copyable WhatsApp messages
+
 * Thu Dec 10 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.4.6-1
 - Update README for v0.4.5 features and remove legacy FinTUI script references
 

@@ -3,14 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-// Everything overdue or due in the next week, the same window the TUI checks.
 Dialog {
     id: dialog
 
     signal remindRequested(string id)
+    signal payRequested(string id)
     signal recordRequested(string id)
 
-    width: Math.min(Style.dp(640), Overlay.overlay ? Overlay.overlay.width - 48 : 640)
+    width: Math.min(Style.dp(680), Overlay.overlay ? Overlay.overlay.width - 48 : 680)
     height: Overlay.overlay ? Math.min(implicitHeight, Overlay.overlay.height - 48) : implicitHeight
     padding: Style.dp(24)
     modal: true
@@ -22,7 +22,7 @@ Dialog {
         color: theme.panel
         radius: Math.min(8, theme.radius)
         border.width: 1
-        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+        border.color: Style.borderTint(0.12)
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
@@ -50,7 +50,9 @@ Dialog {
         }
 
         Text {
-            text: qsTr("Overdue accounts first, then everything due within seven days.")
+            text: ledger.reminderDays === 1
+                  ? qsTr("Overdue accounts first, then everything due within 1 day.")
+                  : qsTr("Overdue accounts first, then everything due within %1 days.").arg(ledger.reminderDays)
             color: theme.muted
             font.pixelSize: Style.fs(13)
             wrapMode: Text.Wrap
@@ -70,11 +72,10 @@ Dialog {
             visible: count > 0
 
             delegate: Rectangle {
-                id: reminderRow
                 width: reminderList.width
-                height: Style.dp(64)
+                height: Style.dp(66)
                 radius: Math.min(4, theme.radius)
-                color: rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                color: rowHover.hovered ? Style.tint(0.05) : "transparent"
 
                 HoverHandler { id: rowHover }
 
@@ -82,7 +83,7 @@ Dialog {
                     anchors.fill: parent
                     anchors.leftMargin: 10
                     anchors.rightMargin: 8
-                    spacing: 12
+                    spacing: 10
 
                     Rectangle {
                         width: 3
@@ -118,6 +119,10 @@ Dialog {
                     }
 
                     FlatButton {
+                        text: qsTr("Log")
+                        onClicked: dialog.payRequested(modelData.id)
+                    }
+                    FlatButton {
                         text: qsTr("Remind")
                         visible: (modelData.remaining || 0) > 0
                         onClicked: dialog.remindRequested(modelData.id)
@@ -137,7 +142,7 @@ Dialog {
             spacing: 6
             Item { Layout.fillHeight: true }
             Text {
-                text: qsTr("Nothing is overdue or due in the next seven days.")
+                text: qsTr("Nothing is overdue or due in the next %1 days.").arg(ledger.reminderDays)
                 color: theme.muted
                 font.pixelSize: Style.fs(14)
                 horizontalAlignment: Text.AlignHCenter

@@ -16,8 +16,10 @@
 
 #include "account.h"
 #include "accountsmodel.h"
+#include "cli.h"
 #include "gitsync.h"
 #include "ledger.h"
+#include "merge.h"
 #include "settings.h"
 #include "theme.h"
 
@@ -25,7 +27,7 @@ class LedgerAppTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void startsEmpty()
+    void startsEmptyWithSchemaV2()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
@@ -33,72 +35,76 @@ private slots:
         QCOMPARE(ledger.sortMode(), QString("due"));
         QCOMPARE(ledger.pendingCount(), 0);
         QCOMPARE(ledger.toReceive(), 0.0);
+        QCOMPARE(ledger.netBalance(), 0.0);
         QVERIFY(QFile::exists(ledger.dataFile()));
-        QCOMPARE(readJson(ledger.dataFile()).value("accounts").toArray().size(), 0);
+
+        const QJsonObject root = readJson(ledger.dataFile());
+        QCOMPARE(root.value("version").toInt(), 2);
+        QCOMPARE(root.value("accounts").toArray().size(), 0);
     }
 
-    void textSizeStepsAndPersists()
+    void rejectsUnsupportedSchemaVersion()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/data.json", R"({"version":1,"accounts":[]})");
+        Ledger ledger(dir.path());
+        QVERIFY(ledger.dataError());
+        QVERIFY(!ledger.addAccount("Asha", "100", "", "").isEmpty());
+    }
+
+    void settingsPersistTextSizeCurrencyAndReminders()
     {
         Settings settings;
         QCOMPARE(settings.textSize(), 100);
-        QCOMPARE(settings.textSizes().size(), 5);
-        QCOMPARE(settings.textScale(), 1.0);
+        QCOMPARE(settings.currency(), QString("₹"));
+        QCOMPARE(settings.reminderDays(), 7);
+
         settings.increaseTextSize();
         QCOMPARE(settings.textSize(), 115);
         settings.setTextSize(500);
-        QCOMPARE(settings.textSize(), 150);
-        settings.increaseTextSize();
         QCOMPARE(settings.textSize(), 150);
         settings.decreaseTextSize();
         QCOMPARE(settings.textSize(), 130);
         settings.resetTextSize();
         QCOMPARE(settings.textSize(), 100);
         settings.setTextSize(85);
-        QCOMPARE(settings.textSize(), 85);
+        settings.setCurrency("$");
+        settings.setReminderDays(14);
 
         Settings reloaded;
         QCOMPARE(reloaded.textSize(), 85);
+        QCOMPARE(reloaded.currency(), QString("$"));
+        QCOMPARE(reloaded.reminderDays(), 14);
+
+        // Reset defaults for subsequent tests.
+        reloaded.resetTextSize();
+        reloaded.setCurrency(QStringLiteral("₹"));
+        reloaded.setReminderDays(7);
     }
 
-    void migratesLegacyAccounts()
-    {
-        QTemporaryDir dir;
-        write(dir.path() + "/data.json", R"({"accounts":[
-            {"id":"1","name":"Old","type":"debt","amount":"500","amount_paid":0,
-             "payments":[{"date":"2026-01-01","amount":100,"desc":"cash"}],
-             "due_date":"2026-01-10","info":"note","status":"pending"}]})");
-
-        Ledger ledger(dir.path());
-        const QJsonObject account = readJson(ledger.dataFile()).value("accounts").toArray().at(0).toObject();
-        QVERIFY(!account.contains("type"));
-        QCOMPARE(account.value("payments").toArray().at(0).toObject().value("type").toString(),
-                 QString("accept"));
-        QCOMPARE(ledger.pendingCount(), 1);
-        QCOMPARE(ledger.selectedId(), QString("1"));
-    }
-
-    void addsAndNormalisesAmount()
+    void addsNormalisesAmountPhoneAndTags()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
-        const QString error = ledger.addAccount("Asha", "1,500.50", "2026-12-01", "line one\nline two");
+        const QString error = ledger.addAccount("Asha", "1,500.50", "2026-12-01",
+                                                "line one\nline two", "+91 98765-43210",
+                                                "rent, family, Rent");
         QCOMPARE(error, QString());
         QCOMPARE(ledger.pendingCount(), 1);
         QCOMPARE(ledger.toReceive(), 1500.50);
         QCOMPARE(ledger.selected().value("name").toString(), QString("Asha"));
+        QCOMPARE(ledger.selected().value("phone").toString(), QString("919876543210"));
+        QCOMPARE(ledger.selected().value("tags").toStringList(), QStringList({"rent", "family"}));
 
         const QJsonObject account = readJson(ledger.dataFile()).value("accounts").toArray().at(0).toObject();
-        QCOMPARE(account.value("amount").toString(), QString("1500.50"));
-        QCOMPARE(account.value("status").toString(), QString("pending"));
-        QCOMPARE(account.value("info").toString(), QString("line one\nline two"));
-
-        const QVariantList payments = ledger.selected().value("payments").toList();
-        QCOMPARE(payments.size(), 1);
-        const QVariantMap first = payments.first().toMap();
+        QCOMPARE(account.value("phone").toString(), QString("919876543210"));
+        QVERIFY(account.contains("created_at"));
+        QVERIFY(account.contains("updated_at"));
+        QCOMPARE(account.value("entries").toArray().size(), 1);
+        const QJsonObject first = account.value("entries").toArray().first().toObject();
         QCOMPARE(first.value("amount").toDouble(), 1500.50);
-        QCOMPARE(first.value("type").toString(), QString("give"));
+        QCOMPARE(first.value("type").toString(), QString("gave"));
         QCOMPARE(first.value("desc").toString(), QString("line one\nline two"));
-        QCOMPARE(first.value("initial").toBool(), true);
     }
 
     void rejectsBadInput()
@@ -109,136 +115,112 @@ private slots:
         QVERIFY(!ledger.addAccount("Asha", "abc", "", "").isEmpty());
         QVERIFY(!ledger.addAccount("Asha", "0", "", "").isEmpty());
         QVERIFY(!ledger.addAccount("Asha", "100", "01-01-2026", "").isEmpty());
+        QVERIFY(!ledger.addAccount("Asha", "100", "", "", "123").isEmpty());
         QCOMPARE(ledger.pendingCount(), 0);
 
         QCOMPARE(ledger.addAccount("Asha", "100", "", ""), QString());
         const QString id = ledger.selectedId();
         QVERIFY(!ledger.updateAccount(id, "Asha", "100", "not-a-date", "").isEmpty());
-        QVERIFY(!ledger.logPayment(id, "accept", "0", "2026-01-01", "").isEmpty());
-        QVERIFY(!ledger.logPayment(id, "sideways", "10", "2026-01-01", "").isEmpty());
-        QVERIFY(!ledger.logPayment(id, "accept", "10", "01/01/2026", "").isEmpty());
+        QVERIFY(!ledger.logEntry(id, "got", "0", "2026-01-01", "").isEmpty());
+        QVERIFY(!ledger.logEntry(id, "sideways", "10", "2026-01-01", "").isEmpty());
+        QVERIFY(!ledger.logEntry(id, "got", "10", "01/01/2026", "").isEmpty());
     }
 
-    void paymentSettlesExactlyAtZero()
+    void entriesSupportMultipleChargesSettlementAndRunningBalance()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha", "1000", "2026-12-01", ""), QString());
+        QCOMPARE(ledger.addAccount("Asha", "1000.10", "2026-12-01", ""), QString());
         const QString id = ledger.selectedId();
 
-        QCOMPARE(ledger.logPayment(id, "accept", "400", "2026-11-01", "UPI"), QString());
-        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 600.0);
-        QCOMPARE(ledger.account(id).value("status").toString(), QString("pending"));
-        QCOMPARE(ledger.pendingCount(), 1);
-        QCOMPARE(ledger.paidCount(), 0);
+        // Backdated entry sorts chronologically and updates running balance on every row.
+        QCOMPARE(ledger.logEntry(id, "gave", "200.20", "2026-11-01", "tickets"), QString());
+        QCOMPARE(ledger.account(id).value("totalGave").toDouble(), 1200.30);
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 1200.30);
 
-        QCOMPARE(ledger.logPayment(id, "accept", "600", "2026-11-02", "cash"), QString());
+        QCOMPARE(ledger.logEntry(id, "got", "400.10", "2026-11-02", "UPI"), QString());
+        QCOMPARE(ledger.account(id).value("totalGot").toDouble(), 400.10);
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 800.20);
+        QCOMPARE(ledger.account(id).value("status").toString(), QString("pending"));
+
+        QCOMPARE(ledger.logEntry(id, "got", "800.20", "2026-11-03", "cash"), QString());
         const QVariantMap account = ledger.account(id);
         QCOMPARE(account.value("remaining").toDouble(), 0.0);
         QCOMPARE(account.value("status").toString(), QString("paid"));
-        QCOMPARE(account.value("payments").toList().size(), 3);
+        const QVariantList entries = account.value("entries").toList();
+        QCOMPARE(entries.size(), 4);
+        QCOMPARE(entries.at(0).toMap().value("runningBalance").toDouble(), 200.20);
+        QCOMPARE(entries.at(1).toMap().value("runningBalance").toDouble(), -199.90);
+        QCOMPARE(entries.at(2).toMap().value("runningBalance").toDouble(), -1000.10);
+        QCOMPARE(entries.at(3).toMap().value("runningBalance").toDouble(), 0.0);
         QCOMPARE(ledger.pendingCount(), 0);
         QCOMPARE(ledger.paidCount(), 1);
         QCOMPARE(ledger.toReceive(), 0.0);
+
+        // Logging a new gave entry reopens the settled account.
+        QCOMPARE(ledger.logEntry(id, "gave", "50", "2026-11-04", "coffee"), QString());
+        QCOMPARE(ledger.account(id).value("status").toString(), QString("pending"));
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 50.0);
     }
 
-    void givingMoneyReducesDebt()
+    void givingMoneyAndOverpaymentFlipDirection()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
         QCOMPARE(ledger.addAccount("Landlord", "-1000", "2026-12-01", ""), QString());
         const QString id = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(id, "give", "400", "2026-11-01", "bank"), QString());
-        const QVariantMap account = ledger.account(id);
-        QCOMPARE(account.value("amountPaid").toDouble(), -400.0);
+        QCOMPARE(ledger.logEntry(id, "gave", "400", "2026-11-01", "bank"), QString());
+        QVariantMap account = ledger.account(id);
         QCOMPARE(account.value("remaining").toDouble(), -600.0);
         QCOMPARE(ledger.toPay(), 600.0);
-        QCOMPARE(ledger.toReceive(), 0.0);
-        QCOMPARE(ledger.pendingCount(), 1);
+        QCOMPARE(ledger.netBalance(), -600.0);
+
+        // Overpaying flips direction to receivable.
+        QCOMPARE(ledger.logEntry(id, "gave", "700", "2026-11-02", "extra"), QString());
+        account = ledger.account(id);
+        QCOMPARE(account.value("remaining").toDouble(), 100.0);
+        QCOMPARE(ledger.toReceive(), 100.0);
+        QCOMPARE(ledger.toPay(), 0.0);
     }
 
-    void overpaymentDoesNotSettle()
-    {
-        QTemporaryDir dir;
-        Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha", "500", "", ""), QString());
-        const QString id = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(id, "accept", "600", "2026-11-01", ""), QString());
-        QCOMPARE(ledger.account(id).value("status").toString(), QString("pending"));
-        QCOMPARE(ledger.account(id).value("remaining").toDouble(), -100.0);
-    }
-
-    void removesOnePaymentAndReopensTheRecord()
+    void editsAndRemovesEntriesButProtectsLastEntry()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
         QCOMPARE(ledger.addAccount("Asha", "100", "", ""), QString());
         const QString id = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(id, "accept", "40", "2026-11-01", "UPI"), QString());
-        QCOMPARE(ledger.logPayment(id, "accept", "60", "2026-11-02", "cash"), QString());
+        QCOMPARE(ledger.logEntry(id, "got", "40", "2026-11-01", "UPI"), QString());
+        QCOMPARE(ledger.logEntry(id, "got", "60", "2026-11-02", "cash"), QString());
         QCOMPARE(ledger.paidCount(), 1);
 
-        // Removing the newer payment leaves the earlier one intact and puts
-        // the account back among the pending records.
-        QCOMPARE(ledger.removePayment(id, 2), QString());
-        QVariantMap account = ledger.account(id);
-        QCOMPARE(account.value("amountPaid").toDouble(), 40.0);
-        QCOMPARE(account.value("remaining").toDouble(), 60.0);
-        QCOMPARE(account.value("status").toString(), QString("pending"));
-        QCOMPARE(account.value("payments").toList().size(), 2);
-        QCOMPARE(ledger.pendingCount(), 1);
-        QCOMPARE(ledger.paidCount(), 0);
+        // Chronological order: 2026-11-01 (40), 2026-11-02 (60), today (100).
+        const QVariantList entries = ledger.account(id).value("entries").toList();
+        const QString firstId = entries.at(0).toMap().value("id").toString();
+        const QString secondId = entries.at(1).toMap().value("id").toString();
+        const QString thirdId = entries.at(2).toMap().value("id").toString();
 
-        QVERIFY(!ledger.removePayment(id, 4).isEmpty());
-        QCOMPARE(ledger.account(id).value("payments").toList().size(), 2);
+        // Edit the 2026-11-01 entry amount from 40 -> 30.
+        QCOMPARE(ledger.updateEntry(id, firstId, "got", "30", "2026-11-01", "UPI edited"), QString());
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 10.0);
+        QCOMPARE(ledger.account(id).value("status").toString(), QString("pending"));
 
-        QCOMPARE(ledger.removePayment(id, 1), QString());
-        account = ledger.account(id);
-        QCOMPARE(account.value("amountPaid").toDouble(), 0.0);
-        QCOMPARE(account.value("remaining").toDouble(), 100.0);
-        QCOMPARE(account.value("payments").toList().size(), 1);
+        // Remove second entry (60).
+        QCOMPARE(ledger.removeEntry(id, secondId), QString());
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 70.0);
+        QCOMPARE(ledger.account(id).value("entries").toList().size(), 2);
 
-        // The opening payment from addAccount cannot be removed individually.
-        QVERIFY(!ledger.removePayment(id, 0).isEmpty());
-        QCOMPARE(ledger.account(id).value("payments").toList().size(), 1);
+        // Remove first entry (30).
+        QCOMPARE(ledger.removeEntry(id, firstId), QString());
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 100.0);
+        QCOMPARE(ledger.account(id).value("entries").toList().size(), 1);
+
+        // Last remaining entry cannot be removed.
+        QVERIFY(!ledger.removeEntry(id, thirdId).isEmpty());
+        QCOMPARE(ledger.account(id).value("entries").toList().size(), 1);
 
         QCOMPARE(ledger.deleteAccount(id), QString());
         QCOMPARE(ledger.pendingCount() + ledger.paidCount(), 0);
         QVERIFY(!ledger.hasSelection());
-    }
-
-    void removesAGivenPayment()
-    {
-        QTemporaryDir dir;
-        Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Landlord", "-1000", "", ""), QString());
-        const QString id = ledger.selectedId();
-        const QVariantMap first = ledger.account(id).value("payments").toList().first().toMap();
-        QCOMPARE(first.value("type").toString(), QString("accept"));
-        QCOMPARE(first.value("amount").toDouble(), 1000.0);
-        QCOMPARE(first.value("initial").toBool(), true);
-
-        QCOMPARE(ledger.logPayment(id, "give", "400", "2026-11-01", "bank"), QString());
-        QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), -400.0);
-
-        QCOMPARE(ledger.removePayment(id, 1), QString());
-        QCOMPARE(ledger.account(id).value("amountPaid").toDouble(), 0.0);
-        QCOMPARE(ledger.account(id).value("remaining").toDouble(), -1000.0);
-        QCOMPARE(ledger.toPay(), 1000.0);
-    }
-
-    void settledRecordsAskForAPaymentRemoval()
-    {
-        QTemporaryDir dir;
-        Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha", "100", "", ""), QString());
-        const QString id = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(id, "accept", "100", "2026-11-01", ""), QString());
-        QCOMPARE(ledger.paidCount(), 1);
-
-        const QString error = ledger.logPayment(id, "accept", "10", "2026-11-02", "");
-        QVERIFY(error.contains("Remove a payment"));
-        QCOMPARE(ledger.paidCount(), 1);
     }
 
     void undoAndRedo()
@@ -257,68 +239,46 @@ private slots:
         QCOMPARE(ledger.pendingCount(), 1);
         QCOMPARE(ledger.account(id).value("name").toString(), QString("Asha"));
 
-        QCOMPARE(ledger.updateAccount(id, "Asha Rao", "250", "", "edited"), QString());
+        QCOMPARE(ledger.updateAccount(id, "Asha Rao", "250", "", "edited", "9876543210", "rent"), QString());
         QCOMPARE(ledger.account(id).value("name").toString(), QString("Asha Rao"));
-        const QVariantMap updatedFirst = ledger.account(id).value("payments").toList().first().toMap();
-        QCOMPARE(updatedFirst.value("amount").toDouble(), 250.0);
-        QCOMPARE(updatedFirst.value("desc").toString(), QString("edited"));
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 250.0);
+        QCOMPARE(ledger.account(id).value("tags").toStringList(), QStringList({"rent"}));
+
         ledger.undo();
         QCOMPARE(ledger.account(id).value("name").toString(), QString("Asha"));
-        ledger.undo();
-        QCOMPARE(ledger.pendingCount(), 0);
+        QCOMPARE(ledger.account(id).value("remaining").toDouble(), 100.0);
     }
 
-    void exportsTheTuiCsv()
+    void exportsSummaryCsvPaymentsCsvAndPdf()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha, the \"first\"", "1,000", "2026-12-01", "line one\nline two"),
+        QCOMPARE(ledger.addAccount("Asha, the \"first\"", "1000", "2026-12-01", "rent",
+                                   "919876543210", "home"),
                  QString());
-        QCOMPARE(ledger.addAccount("Ravi", "-500", "", ""), QString());
-        const QString path = dir.path() + "/out.csv";
-        QCOMPARE(ledger.exportCsv(path), QString());
-
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QString contents = QString::fromUtf8(file.readAll());
-        const QStringList lines = contents.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        QCOMPARE(lines.first(),
-                 QString("\"ID\",\"Name\",\"Total Amount\",\"Amount Paid\",\"Remaining\",\"Due Date\",\"Status\",\"Info\""));
-        QVERIFY(contents.contains("\"Asha, the \"\"first\"\"\""));
-        QVERIFY(contents.contains("\"1000\""));
-        QVERIFY(contents.contains("\"line one\nline two\""));
-        QVERIFY(lines.last().contains("\"Ravi\""));
-        QVERIFY(lines.last().contains("-500"));
-    }
-
-    void exportsPaymentsCsvAndPdfStatement()
-    {
-        QTemporaryDir dir;
-        Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha", "1000", "2026-12-01", "rent"), QString());
         const QString ashaId = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(ashaId, "accept", "400", "2026-11-20", "part 1"), QString());
-        QCOMPARE(ledger.logPayment(ashaId, "give", "100", "2026-11-22", "refund"), QString());
+        QCOMPARE(ledger.logEntry(ashaId, "got", "400", "2026-11-20", "part 1"), QString());
+        QCOMPARE(ledger.addAccount("Ravi", "-500", "", ""), QString());
 
-        const QString paymentsPath = dir.path() + "/payments.csv";
-        QCOMPARE(ledger.exportPaymentsCsv(paymentsPath), QString());
-        QFile csvFile(paymentsPath);
-        QVERIFY(csvFile.open(QIODevice::ReadOnly));
-        const QString csv = QString::fromUtf8(csvFile.readAll());
-        const QStringList lines = csv.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        const QString summaryPath = dir.path() + "/summary.csv";
+        QCOMPARE(ledger.exportCsv(summaryPath), QString());
+        QFile summaryFile(summaryPath);
+        QVERIFY(summaryFile.open(QIODevice::ReadOnly));
+        const QString summaryCsv = QString::fromUtf8(summaryFile.readAll());
+        QVERIFY(summaryCsv.contains("\"Asha, the \"\"first\"\"\""));
+        QVERIFY(summaryCsv.contains("\"919876543210\""));
+        QVERIFY(summaryCsv.contains("600"));
+        QVERIFY(summaryCsv.contains("-500"));
+
+        const QString entriesPath = dir.path() + "/entries.csv";
+        QCOMPARE(ledger.exportPaymentsCsv(entriesPath), QString());
+        QFile entriesFile(entriesPath);
+        QVERIFY(entriesFile.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromUtf8(entriesFile.readAll())
+                                      .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         QCOMPARE(lines.size(), 4);
-        QCOMPARE(lines.first(),
-                 QString("\"Account ID\",\"Name\",\"Payment Date\",\"Type\",\"Amount\",\"Description\",\"Account Remaining\",\"Account Status\""));
-        QVERIFY(lines.at(1).contains("\"Asha\""));
-        QVERIFY(lines.at(1).contains("\"give\""));
-        QVERIFY(lines.at(1).contains("1000"));
-        QVERIFY(lines.at(1).contains("\"rent\""));
-        QVERIFY(lines.at(2).contains("\"accept\""));
-        QVERIFY(lines.at(2).contains("400"));
-        QVERIFY(lines.at(2).contains("\"part 1\""));
-        QVERIFY(lines.at(3).contains("\"give\""));
-        QVERIFY(lines.at(3).contains("100"));
-        QVERIFY(lines.at(3).contains("700"));
+        QVERIFY(lines.at(1).contains("\"got\""));
+        QVERIFY(lines.at(2).contains("\"gave\""));
 
         const QString pdfPath = dir.path() + "/statement.pdf";
         QCOMPARE(ledger.exportPdf(pdfPath), QString());
@@ -327,107 +287,112 @@ private slots:
         const QByteArray pdfBytes = pdfFile.readAll();
         QVERIFY(pdfBytes.startsWith("%PDF-"));
         QVERIFY(pdfBytes.size() > 500);
+
+        const QString singlePdfPath = dir.path() + "/asha_statement.pdf";
+        QCOMPARE(ledger.exportAccountPdf(ashaId, singlePdfPath), QString());
+        QFile singlePdfFile(singlePdfPath);
+        QVERIFY(singlePdfFile.open(QIODevice::ReadOnly));
+        const QByteArray singleBytes = singlePdfFile.readAll();
+        QVERIFY(singleBytes.startsWith("%PDF-"));
+        QVERIFY(singleBytes.size() > 500);
     }
 
-    void remindersCoverOverdueAndSoon()
+    void remindersRespectConfiguredWindow()
     {
         QTemporaryDir dir;
-        Ledger ledger(dir.path());
+        Settings settings;
+        settings.setReminderDays(7);
+        Ledger ledger(dir.path(), &settings);
         const QString today = QDate::currentDate().toString("yyyy-MM-dd");
         const QString yesterday = QDate::currentDate().addDays(-1).toString("yyyy-MM-dd");
         const QString soon = QDate::currentDate().addDays(3).toString("yyyy-MM-dd");
-        const QString later = QDate::currentDate().addDays(20).toString("yyyy-MM-dd");
+        const QString tenDays = QDate::currentDate().addDays(10).toString("yyyy-MM-dd");
 
         QCOMPARE(ledger.addAccount("Yesterday", "100", yesterday, ""), QString());
         const QString overdueId = ledger.selectedId();
         QCOMPARE(ledger.addAccount("Soon", "200", soon, ""), QString());
         const QString soonId = ledger.selectedId();
-        QCOMPARE(ledger.addAccount("Later", "300", later, ""), QString());
+        QCOMPARE(ledger.addAccount("TenDays", "300", tenDays, ""), QString());
         QCOMPARE(ledger.addAccount("Settled", "50", yesterday, ""), QString());
         const QString settledId = ledger.selectedId();
-        QCOMPARE(ledger.logPayment(settledId, "accept", "50", today, ""), QString());
+        QCOMPARE(ledger.logEntry(settledId, "got", "50", today, ""), QString());
 
         QCOMPARE(ledger.overdueCount(), 1);
         QCOMPARE(ledger.dueSoonCount(), 1);
-        const QVariantList reminders = ledger.reminders();
-        QCOMPARE(reminders.size(), 2);
-        QCOMPARE(reminders.first().toMap().value("id").toString(), overdueId);
-        QVERIFY(reminders.first().toMap().value("overdue").toBool());
-        QCOMPARE(reminders.last().toMap().value("id").toString(), soonId);
+        QCOMPARE(ledger.reminders().size(), 2);
+        QCOMPARE(ledger.reminders().first().toMap().value("id").toString(), overdueId);
+        QCOMPARE(ledger.reminders().last().toMap().value("id").toString(), soonId);
+
+        settings.setReminderDays(14);
+        QCOMPARE(ledger.dueSoonCount(), 2);
+        QCOMPARE(ledger.reminders().size(), 3);
+        settings.setReminderDays(7);
     }
 
-    void extractsPhoneAndDraftsMessage()
+    void extractsPhoneAndHandlesEmptyDueDateInWhatsappMessage()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Asha", "1200", "2026-12-01",
-                                   "Call +919876543210 after 6pm"),
-                 QString());
-        const QString id = ledger.selectedId();
-        QCOMPARE(ledger.account(id).value("phone").toString(), QString("919876543210"));
-        // Notes without a usable number leave the field empty, exactly like
-        // the TUI's grep.
-        QCOMPARE(ledger.addAccount("Ravi", "80", "", "owes me for chai"), QString());
-        QCOMPARE(ledger.account(ledger.selectedId()).value("phone").toString(), QString());
-        const QString message = ledger.whatsappMessage(id);
-        QVERIFY(message.contains("Asha"));
-        QVERIFY(message.contains("1,200") || message.contains("1200"));
-        QVERIFY(message.contains("2026-12-01"));
+        QCOMPARE(ledger.addAccount("Asha", "1200", "2026-12-01", "rent", "+919876543210"), QString());
+        const QString ashaId = ledger.selectedId();
+        QCOMPARE(ledger.account(ashaId).value("phone").toString(), QString("919876543210"));
+        const QString withDue = ledger.whatsappMessage(ashaId);
+        QVERIFY(withDue.contains("Asha"));
+        QVERIFY(withDue.contains("2026-12-01"));
+
+        QCOMPARE(ledger.addAccount("Ravi", "80", "", "Call +919123456789"), QString());
+        const QString raviId = ledger.selectedId();
+        QCOMPARE(ledger.account(raviId).value("phone").toString(), QString("919123456789"));
+        const QString withoutDue = ledger.whatsappMessage(raviId);
+        QVERIFY(!withoutDue.contains("due on"));
+        QVERIFY(!withoutDue.contains("()"));
     }
 
-    void filtersSortsAndSearches()
+    void filtersTagsSortsAndSearches()
     {
         QTemporaryDir dir;
         Ledger ledger(dir.path());
-        QCOMPARE(ledger.addAccount("Ravi", "100", "2026-12-03", "lunch"), QString());
+        const QDate today = QDate::currentDate();
+        QCOMPARE(ledger.addAccount("Ravi", "100", today.addDays(3).toString("yyyy-MM-dd"), "lunch", "", "food"), QString());
         const QString ravi = ledger.selectedId();
-        QCOMPARE(ledger.addAccount("Asha", "900", "2026-12-01", "rent"), QString());
+        QCOMPARE(ledger.addAccount("Asha", "900", today.addDays(-1).toString("yyyy-MM-dd"), "rent", "", "home, monthly"), QString());
         const QString asha = ledger.selectedId();
-        QCOMPARE(ledger.addAccount("Meera", "500", "2026-12-02", "tickets"), QString());
+        QCOMPARE(ledger.addAccount("Meera", "500", today.addDays(2).toString("yyyy-MM-dd"), "tickets", "", "travel"), QString());
         const QString meera = ledger.selectedId();
-        QCOMPARE(ledger.addAccount("Landlord", "-400", "2026-12-04", "utilities"), QString());
+        QCOMPARE(ledger.addAccount("Landlord", "-400", today.addDays(4).toString("yyyy-MM-dd"), "utilities", "", "home"), QString());
         const QString landlord = ledger.selectedId();
 
-        QCOMPARE(ledger.filterMode(), QString("all"));
-        QCOMPARE(ledger.sortMode(), QString("due"));
-        QCOMPARE(ledger.receiveCount(), 3);
-        QCOMPARE(ledger.giveCount(), 1);
-        QCOMPARE(ledger.pendingCount(), 4);
+        QCOMPARE(ledger.availableTags(), QStringList({"food", "home", "monthly", "travel"}));
+        ledger.setTagFilter("travel");
+        QCOMPARE(ledger.accounts()->rowCount(), 1);
+        QCOMPARE(ledger.accounts()->idAt(0), meera);
+        QCOMPARE(ledger.deleteAccount(meera), QString());
+        // Deleting the last record with the active tag clears tagFilter and selects the next row.
+        QCOMPARE(ledger.tagFilter(), QString());
+        QCOMPARE(ledger.accounts()->rowCount(), 3);
+        QVERIFY(ledger.hasSelection());
+        ledger.undo();
         QCOMPARE(ledger.accounts()->rowCount(), 4);
-        QCOMPARE(ledger.accounts()->idAt(0), asha); // due date, closest first
+
+        ledger.setTagFilter("home");
+        QCOMPARE(ledger.accounts()->rowCount(), 2);
+        ledger.setTagFilter("");
+
+        ledger.setFilterMode("overdue");
+        QCOMPARE(ledger.accounts()->rowCount(), 1);
+        QCOMPARE(ledger.accounts()->idAt(0), asha);
+        ledger.setFilterMode("all");
 
         ledger.setSortMode("remaining");
         QCOMPARE(ledger.accounts()->idAt(0), asha);
+        QCOMPARE(ledger.accounts()->idAt(1), meera);
         QCOMPARE(ledger.accounts()->idAt(2), ravi);
         QCOMPARE(ledger.accounts()->idAt(3), landlord);
 
         ledger.setSearch("tickets");
         QCOMPARE(ledger.accounts()->rowCount(), 1);
         QCOMPARE(ledger.accounts()->idAt(0), meera);
-
         ledger.setSearch("");
-        QCOMPARE(ledger.logPayment(asha, "accept", "900", "2026-11-18", ""), QString());
-        QCOMPARE(ledger.receiveCount(), 2);
-        QCOMPARE(ledger.giveCount(), 1);
-        QCOMPARE(ledger.accounts()->rowCount(), 4); // default "all" keeps settled records visible
-        QCOMPARE(ledger.accounts()->idAt(0), meera); // remaining sort stays active after payment
-        QCOMPARE(ledger.accounts()->idAt(2), asha);
-        QCOMPARE(ledger.accounts()->idAt(3), landlord);
-
-        ledger.setFilterMode("receive");
-        QCOMPARE(ledger.accounts()->rowCount(), 2);
-        QCOMPARE(ledger.accounts()->idAt(0), meera);
-        QCOMPARE(ledger.accounts()->idAt(1), ravi);
-        ledger.setFilterMode("give");
-        QCOMPARE(ledger.accounts()->rowCount(), 1);
-        QCOMPARE(ledger.accounts()->idAt(0), landlord);
-        ledger.setFilterMode("pending");
-        QCOMPARE(ledger.accounts()->rowCount(), 3);
-        ledger.setFilterMode("paid");
-        QCOMPARE(ledger.accounts()->rowCount(), 1);
-        QCOMPARE(ledger.accounts()->idAt(0), asha);
-        ledger.setFilterMode("all");
-        QCOMPARE(ledger.accounts()->rowCount(), 4);
 
         ledger.setSortMode("name");
         QCOMPARE(ledger.accounts()->idAt(0), asha);
@@ -435,16 +400,7 @@ private slots:
         QCOMPARE(ledger.accounts()->idAt(2), meera);
         QCOMPARE(ledger.accounts()->idAt(3), ravi);
 
-        // Selected sort order persists across restarts while filter defaults back to "all".
-        Ledger reopened(dir.path());
-        QCOMPARE(reopened.filterMode(), QString("all"));
-        QCOMPARE(reopened.sortMode(), QString("name"));
-        QCOMPARE(reopened.accounts()->idAt(0), asha);
-        QCOMPARE(reopened.accounts()->idAt(1), landlord);
-        QCOMPARE(reopened.accounts()->idAt(2), meera);
-        QCOMPARE(reopened.accounts()->idAt(3), ravi);
-
-        reopened.setSortMode("due");
+        ledger.setSortMode("due");
     }
 
     void reloadsExternalChanges()
@@ -456,197 +412,108 @@ private slots:
         QJsonObject root = readJson(ledger.dataFile());
         QJsonArray accounts = root.value("accounts").toArray();
         QJsonObject account = accounts.at(0).toObject();
-        account.insert("name", "Asha from the TUI");
+        account.insert("name", "Asha external");
         accounts.replace(0, account);
         root.insert("accounts", accounts);
         write(ledger.dataFile(), QJsonDocument(root).toJson(QJsonDocument::Indented));
 
         QTRY_COMPARE_WITH_TIMEOUT(ledger.account(ledger.selectedId()).value("name").toString(),
-                                  QString("Asha from the TUI"), 3000);
+                                  QString("Asha external"), 3000);
     }
 
-    void themeFallsBack()
+    void themeDetectsDarkAndLightAndFollowsHyprlandRounding()
     {
         QTemporaryDir dir;
-        Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QColor("#FFD60A"));
-        QCOMPARE(theme.accentForeground(), QColor(Qt::black));
-        QCOMPARE(theme.radius(), 0);
-    }
+        Theme fallback(dir.path());
+        QCOMPARE(fallback.accent(), QColor("#FFD60A"));
+        QCOMPARE(fallback.accentForeground(), QColor(Qt::black));
+        QVERIFY(fallback.isDark());
 
-    void themeReadsAccentAndColors()
-    {
-        QTemporaryDir dir;
         QDir(dir.path()).mkpath("theme");
         write(dir.path() + "/theme/colors.toml",
-              "accent = \"#112233\"\nbackground = \"#101010\"\nforeground = \"#eeeeee\"\n"
-              "green = \"#00ff00\"\n");
+              "accent = \"#112233\"\nbackground = \"#f5f5f7\"\nforeground = \"#1d1d1f\"\n");
+        Theme lightTheme(dir.path());
+        QCOMPARE(lightTheme.accent(), QColor("#112233"));
+        QCOMPARE(lightTheme.accentForeground(), QColor(Qt::white));
+        QVERIFY(!lightTheme.isDark());
 
-        Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QColor("#112233"));
-        QCOMPARE(theme.accentForeground(), QColor(Qt::white));
-        QCOMPARE(theme.background(), QColor("#101010"));
-        QCOMPARE(theme.foreground(), QColor("#eeeeee"));
-        QCOMPARE(theme.green(), QColor("#00ff00"));
-    }
-
-    void themeFollowsHyprlandRounding()
-    {
-        QTemporaryDir dir;
         const QString response = dir.filePath("response.json"), command = dir.filePath("hyprctl");
         QVERIFY(write(command, "#!/bin/sh\ncat '" + response.toUtf8() + "'\n"));
-        QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner
-                                                  | QFile::ExeOwner));
+        QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         QVERIFY(write(response, "{\"int\":0}"));
 
-        Theme theme(dir.path(), nullptr, command);
-        QCOMPARE(theme.radius(), 0);
+        Theme rounded(dir.path(), nullptr, command);
+        QCOMPARE(rounded.radius(), 0);
         QVERIFY(write(response, "{\"int\":6}"));
-        QTRY_COMPARE_WITH_TIMEOUT(theme.radius(), 6, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(rounded.radius(), 6, 3000);
     }
 
-    void gitSyncPushesAndPulls()
+    void threeWayMergeCombinesConcurrentEdits()
+    {
+        Account baseAcc;
+        baseAcc.id = "acc-1";
+        baseAcc.name = "Asha";
+        baseAcc.createdAt = "2026-12-01T10:00:00Z";
+        baseAcc.updatedAt = "2026-12-01T10:00:00Z";
+        Entry e1{"e-1", "2026-12-01", "gave", 100000, "initial", "2026-12-01T10:00:00Z"};
+        baseAcc.entries.append(e1);
+
+        Account oursAcc = baseAcc;
+        oursAcc.updatedAt = "2026-12-02T10:00:00Z";
+        oursAcc.entries.append(Entry{"e-2", "2026-12-02", "got", 25000, "cash", "2026-12-02T10:00:00Z"});
+
+        Account theirsAcc = baseAcc;
+        theirsAcc.dueDate = "2026-12-15";
+        theirsAcc.updatedAt = "2026-12-02T11:00:00Z";
+        theirsAcc.entries.append(Entry{"e-3", "2026-12-02", "got", 15000, "UPI", "2026-12-02T11:00:00Z"});
+
+        Account ravi;
+        ravi.id = "acc-2";
+        ravi.name = "Ravi";
+        ravi.createdAt = "2026-12-02T11:00:00Z";
+        ravi.updatedAt = "2026-12-02T11:00:00Z";
+        ravi.entries.append(Entry{"e-4", "2026-12-02", "got", 50000, "dinner", "2026-12-02T11:00:00Z"});
+
+        auto makeDoc = [](const QVector<Account> &accs) {
+            QJsonArray arr;
+            for (const auto &a : accs)
+                arr.append(a.toJson());
+            QJsonObject doc;
+            doc.insert("version", 2);
+            doc.insert("accounts", arr);
+            return doc;
+        };
+
+        QJsonObject mergedDoc;
+        QVERIFY(LedgerMerge::mergeDocuments(makeDoc({baseAcc}), makeDoc({oursAcc}),
+                                            makeDoc({theirsAcc, ravi}), &mergedDoc));
+        QVector<Account> merged;
+        QVERIFY(LedgerMerge::parseAccounts(mergedDoc, &merged));
+        QCOMPARE(merged.size(), 2);
+        QCOMPARE(merged.at(0).dueDate, QString("2026-12-15"));
+        QCOMPARE(merged.at(0).entries.size(), 3);
+        QCOMPARE(merged.at(0).remainingMinor(), 60000); // 1000 - 250 - 150
+        QCOMPARE(merged.at(1).name, QString("Ravi"));
+    }
+
+    void gitSyncAutoMergesConcurrentV2Changes()
     {
         QTemporaryDir remote;
         QVERIFY(runGit(remote.path(), {"init", "--bare"}));
 
         QTemporaryDir work;
-        write(work.path() + "/data.json", "{\"accounts\": []}\n");
-        QVERIFY(runGit(work.path(), {"init"}));
-        configureUser(work.path());
-        QVERIFY(runGit(work.path(), {"add", "data.json"}));
-        QVERIFY(runGit(work.path(), {"commit", "-m", "Initial"}));
+        Account baseAcc;
+        baseAcc.id = "acc-1";
+        baseAcc.name = "Asha";
+        baseAcc.createdAt = "2026-12-01T10:00:00Z";
+        baseAcc.updatedAt = "2026-12-01T10:00:00Z";
+        baseAcc.entries.append(Entry{"e-1", "2026-12-01", "gave", 50000, "loan", "2026-12-01T10:00:00Z"});
 
-        GitSync sync(work.path());
-        QSignalSpy finished(&sync, &GitSync::finished);
-        sync.sync("Sync from the app", remote.path());
-        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
-        QVERIFY(finished.first().at(0).toBool());
+        QJsonObject baseDoc;
+        baseDoc.insert("version", 2);
+        baseDoc.insert("accounts", QJsonArray{baseAcc.toJson()});
+        write(work.path() + "/data.json", QJsonDocument(baseDoc).toJson(QJsonDocument::Indented));
 
-        const QString branch = gitOutput(work.path(), {"symbolic-ref", "--short", "HEAD"});
-        const QString remoteFile = gitOutput(remote.path(), {"show", branch + ":data.json"});
-        QVERIFY(remoteFile.contains("accounts"));
-    }
-
-    void gitSyncChangesRemoteUrl()
-    {
-        QTemporaryDir firstRemote;
-        QTemporaryDir secondRemote;
-        QVERIFY(runGit(firstRemote.path(), {"init", "--bare"}));
-        QVERIFY(runGit(secondRemote.path(), {"init", "--bare"}));
-
-        QTemporaryDir work;
-        write(work.path() + "/data.json", "{\"accounts\": []}\n");
-        QVERIFY(runGit(work.path(), {"init"}));
-        configureUser(work.path());
-        QVERIFY(runGit(work.path(), {"add", "data.json"}));
-        QVERIFY(runGit(work.path(), {"commit", "-m", "Initial"}));
-
-        GitSync sync(work.path());
-        sync.addRemote(firstRemote.path());
-        QVERIFY(sync.hasRemote());
-        QCOMPARE(sync.remoteUrl(), firstRemote.path());
-
-        sync.addRemote(secondRemote.path());
-        QCOMPARE(sync.remoteUrl(), secondRemote.path());
-        QCOMPARE(gitOutput(work.path(), {"remote", "get-url", "origin"}), secondRemote.path());
-
-        QSignalSpy finished(&sync, &GitSync::finished);
-        sync.sync("Sync to the new remote", {});
-        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
-        QVERIFY(finished.first().at(0).toBool());
-
-        const QString branch = gitOutput(work.path(), {"symbolic-ref", "--short", "HEAD"});
-        QVERIFY(gitOutput(secondRemote.path(), {"show", branch + ":data.json"})
-                    .contains("accounts"));
-        QVERIFY(gitOutput(firstRemote.path(), {"branch", "--list"}).isEmpty());
-    }
-
-    void gitSyncRemovesRemote()
-    {
-        QTemporaryDir remote;
-        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
-
-        QTemporaryDir work;
-        write(work.path() + "/data.json", "{\"accounts\": []}\n");
-        QVERIFY(runGit(work.path(), {"init"}));
-        configureUser(work.path());
-        QVERIFY(runGit(work.path(), {"add", "data.json"}));
-        QVERIFY(runGit(work.path(), {"commit", "-m", "Initial"}));
-
-        GitSync sync(work.path());
-        sync.addRemote(remote.path());
-        QVERIFY(sync.hasRemote());
-
-        sync.removeRemote();
-        QVERIFY(!sync.hasRemote());
-        QCOMPARE(sync.remoteUrl(), QString());
-        QVERIFY(gitOutput(work.path(), {"remote"}).isEmpty());
-
-        // Without an origin, auto-sync stays idle and manual sync reports it.
-        QSignalSpy finished(&sync, &GitSync::finished);
-        sync.autoSync();
-        QCOMPARE(finished.count(), 0);
-        sync.sync("No remote", {});
-        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
-        QVERIFY(!finished.first().at(0).toBool());
-        QCOMPARE(finished.first().at(1).toString(), QString("No remote repository configured."));
-    }
-
-    void gitSyncUsesRemoteDataWithUnrelatedHistory()
-    {
-        QTemporaryDir remote;
-        QTemporaryDir seed;
-        QTemporaryDir work;
-        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
-        QVERIFY(runGit(remote.path(), {"symbolic-ref", "HEAD", "refs/heads/main"}));
-
-        QVERIFY(runGit(seed.path(), {"init", "-b", "main"}));
-        configureUser(seed.path());
-        write(seed.path() + "/data.json", "{\"accounts\": [{\"id\":\"remote\"}]}\n");
-        QVERIFY(runGit(seed.path(), {"add", "data.json"}));
-        QVERIFY(runGit(seed.path(), {"commit", "-m", "Old remote data"}));
-        QVERIFY(runGit(seed.path(), {"push", remote.path(), "HEAD:main"}));
-
-        QVERIFY(runGit(work.path(), {"init", "-b", "local"}));
-        configureUser(work.path());
-        write(work.path() + "/data.json", "{\"accounts\": [{\"id\":\"local\"}]}\n");
-        QVERIFY(runGit(work.path(), {"add", "data.json"}));
-        QVERIFY(runGit(work.path(), {"commit", "-m", "Local data"}));
-
-        GitSync sync(work.path());
-        sync.addRemote(remote.path());
-        QSignalSpy reloaded(&sync, &GitSync::dataReloaded);
-        sync.useRemoteData();
-
-        QCOMPARE(reloaded.count(), 1);
-        QCOMPARE(sync.branch(), QString("main"));
-        QCOMPARE(readJson(work.path() + "/data.json").value("accounts").toArray().first()
-                     .toObject().value("id"), QString("remote"));
-
-        const QStringList backups = QDir(work.path()).entryList(
-            QStringList() << "data.json.local-*", QDir::Files);
-        QCOMPARE(backups.size(), 1);
-        QCOMPARE(readJson(work.path() + "/" + backups.first()).value("accounts").toArray().first()
-                     .toObject().value("id"), QString("local"));
-
-        // The adopted branch is the one later syncs push to.
-        write(work.path() + "/data.json", "{\"accounts\": [{\"id\":\"after\"}]}\n");
-        QSignalSpy finished(&sync, &GitSync::finished);
-        sync.sync("After adoption", {});
-        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
-        QVERIFY(finished.first().at(0).toBool());
-        QCOMPARE(gitOutput(work.path(), {"symbolic-ref", "--short", "HEAD"}), QString("main"));
-        QVERIFY(gitOutput(remote.path(), {"show", "main:data.json"}).contains("after"));
-    }
-
-    void gitSyncResolvesConflicts()
-    {
-        QTemporaryDir remote;
-        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
-
-        QTemporaryDir work;
-        write(work.path() + "/data.json", "{\"accounts\": [{\"id\":\"1\",\"name\":\"First\"}]}\n");
         QVERIFY(runGit(work.path(), {"init"}));
         configureUser(work.path());
         QVERIFY(runGit(work.path(), {"add", "data.json"}));
@@ -659,12 +526,60 @@ private slots:
         QVERIFY(runGit(other.path(), {"clone", remote.path(), "clone"}));
         const QString otherClone = other.path() + "/clone";
         configureUser(otherClone);
-        write(otherClone + "/data.json", "{\"accounts\": [{\"id\":\"1\",\"name\":\"Remote\"}]}\n");
+        Account remoteAcc = baseAcc;
+        remoteAcc.entries.append(Entry{"e-remote", "2026-12-02", "got", 10000, "UPI", "2026-12-02T09:00:00Z"});
+        QJsonObject remoteDoc;
+        remoteDoc.insert("version", 2);
+        remoteDoc.insert("accounts", QJsonArray{remoteAcc.toJson()});
+        write(otherClone + "/data.json", QJsonDocument(remoteDoc).toJson(QJsonDocument::Indented));
         QVERIFY(runGit(otherClone, {"add", "data.json"}));
-        QVERIFY(runGit(otherClone, {"commit", "-m", "Remote change"}));
+        QVERIFY(runGit(otherClone, {"commit", "-m", "Remote payment"}));
         QVERIFY(runGit(otherClone, {"push", "origin", branch}));
 
-        write(work.path() + "/data.json", "{\"accounts\": [{\"id\":\"1\",\"name\":\"Local\"}]}\n");
+        Account localAcc = baseAcc;
+        localAcc.entries.append(Entry{"e-local", "2026-12-02", "got", 15000, "cash", "2026-12-02T10:00:00Z"});
+        QJsonObject localDoc;
+        localDoc.insert("version", 2);
+        localDoc.insert("accounts", QJsonArray{localAcc.toJson()});
+        write(work.path() + "/data.json", QJsonDocument(localDoc).toJson(QJsonDocument::Indented));
+
+        GitSync sync(work.path());
+        QSignalSpy finished(&sync, &GitSync::finished);
+        sync.sync("Local payment", {});
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
+        QVERIFY(finished.last().at(0).toBool());
+        QVERIFY(!sync.conflict());
+
+        const QJsonObject merged = readJson(work.path() + "/data.json");
+        QCOMPARE(merged.value("accounts").toArray().at(0).toObject()
+                     .value("entries").toArray().size(), 3);
+    }
+
+    void gitSyncManualConflictFallbackForUnparseableData()
+    {
+        QTemporaryDir remote;
+        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
+
+        QTemporaryDir work;
+        write(work.path() + "/data.json", "{\"version\": 2, \"accounts\": [{\"id\":\"1\",\"name\":\"First\"}]}\n");
+        QVERIFY(runGit(work.path(), {"init"}));
+        configureUser(work.path());
+        QVERIFY(runGit(work.path(), {"add", "data.json"}));
+        QVERIFY(runGit(work.path(), {"commit", "-m", "Initial"}));
+        const QString branch = gitOutput(work.path(), {"symbolic-ref", "--short", "HEAD"});
+        QVERIFY(runGit(work.path(), {"remote", "add", "origin", remote.path()}));
+        QVERIFY(runGit(work.path(), {"push", "-u", "origin", branch}));
+
+        QTemporaryDir other;
+        QVERIFY(runGit(other.path(), {"clone", remote.path(), "clone"}));
+        const QString otherClone = other.path() + "/clone";
+        configureUser(otherClone);
+        write(otherClone + "/data.json", "{\"version\": 99, \"accounts\": []}\n");
+        QVERIFY(runGit(otherClone, {"add", "data.json"}));
+        QVERIFY(runGit(otherClone, {"commit", "-m", "Incompatible schema"}));
+        QVERIFY(runGit(otherClone, {"push", "origin", branch}));
+
+        write(work.path() + "/data.json", "{\"version\": 2, \"accounts\": [{\"id\":\"1\",\"name\":\"Local\"}]}\n");
 
         GitSync sync(work.path());
         QSignalSpy finished(&sync, &GitSync::finished);
@@ -675,9 +590,70 @@ private slots:
         sync.resolveConflict(0);
         QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, 15000);
         QVERIFY(finished.last().at(0).toBool());
+        QVERIFY(gitOutput(remote.path(), {"show", branch + ":data.json"}).contains("Local"));
+    }
 
-        const QString remoteFile = gitOutput(remote.path(), {"show", branch + ":data.json"});
-        QVERIFY(remoteFile.contains("Local"));
+    void gitSyncUsesRemoteDataAsynchronously()
+    {
+        QTemporaryDir remote;
+        QTemporaryDir seed;
+        QTemporaryDir work;
+        QVERIFY(runGit(remote.path(), {"init", "--bare"}));
+        QVERIFY(runGit(remote.path(), {"symbolic-ref", "HEAD", "refs/heads/main"}));
+
+        QVERIFY(runGit(seed.path(), {"init", "-b", "main"}));
+        configureUser(seed.path());
+        write(seed.path() + "/data.json", "{\"version\": 2, \"accounts\": [{\"id\":\"remote\",\"name\":\"R\"}]}\n");
+        QVERIFY(runGit(seed.path(), {"add", "data.json"}));
+        QVERIFY(runGit(seed.path(), {"commit", "-m", "Old remote data"}));
+        QVERIFY(runGit(seed.path(), {"push", remote.path(), "HEAD:main"}));
+
+        QVERIFY(runGit(work.path(), {"init", "-b", "local"}));
+        configureUser(work.path());
+        write(work.path() + "/data.json", "{\"version\": 2, \"accounts\": [{\"id\":\"local\",\"name\":\"L\"}]}\n");
+        QVERIFY(runGit(work.path(), {"add", "data.json"}));
+        QVERIFY(runGit(work.path(), {"commit", "-m", "Local data"}));
+
+        GitSync sync(work.path());
+        sync.addRemote(remote.path());
+        QSignalSpy reloaded(&sync, &GitSync::dataReloaded);
+        QSignalSpy finished(&sync, &GitSync::finished);
+        sync.useRemoteData();
+
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 15000);
+        QVERIFY(finished.first().at(0).toBool());
+        QCOMPARE(reloaded.count(), 1);
+        QCOMPARE(sync.branch(), QString("main"));
+        QCOMPARE(readJson(work.path() + "/data.json").value("accounts").toArray().first()
+                     .toObject().value("id"), QString("remote"));
+    }
+
+    void cliCommandsWorkEndToEnd()
+    {
+        QTemporaryDir dir;
+        QCOMPARE(runCli({"ledger-app", "add", "--data-dir", dir.path(), "--name", "Asha",
+                         "--amount", "500", "--due", "2026-12-20", "--tags", "rent"}),
+                 0);
+
+        Ledger checkLedger(dir.path());
+        QCOMPARE(checkLedger.pendingCount(), 1);
+        const QString id = checkLedger.selectedId();
+        QCOMPARE(checkLedger.toReceive(), 500.0);
+
+        QCOMPARE(runCli({"ledger-app", "pay", "--data-dir", dir.path(), "--id", id,
+                         "--type", "got", "--amount", "200", "--desc", "UPI"}),
+                 0);
+        const QString contactPdf = dir.path() + "/asha.pdf";
+        QCOMPARE(runCli({"ledger-app", "export", "--data-dir", dir.path(), "--account", id,
+                         "--pdf", contactPdf, "--json"}),
+                 0);
+        QVERIFY(QFile::exists(contactPdf));
+        QCOMPARE(runCli({"ledger-app", "list", "--data-dir", dir.path(), "--json"}), 0);
+        QCOMPARE(runCli({"ledger-app", "check", "--data-dir", dir.path(), "--json"}), 0);
+        QCOMPARE(runCli({"ledger-app", "reminders", "--data-dir", dir.path(), "--json"}), 0);
+
+        Ledger reloaded(dir.path());
+        QCOMPARE(reloaded.toReceive(), 300.0);
     }
 
     void qmlLoadsCleanly()
@@ -687,7 +663,7 @@ private slots:
 
         Theme theme(dir.path());
         Settings settings;
-        Ledger ledger(dir.path());
+        Ledger ledger(dir.path(), &settings);
         GitSync sync(ledger.dataDirectory());
 
         QQmlApplicationEngine engine;
@@ -701,77 +677,51 @@ private slots:
         QVERIFY(win->property("width").toInt() <= win->property("maxInitialWidth").toInt());
         QVERIFY(win->property("height").toInt() <= win->property("maxInitialHeight").toInt());
 
-        QQmlComponent moneyComponent(&engine, QUrl(QStringLiteral("qrc:/Money.qml")));
-        QVERIFY2(moneyComponent.isReady(), qPrintable(moneyComponent.errorString()));
-        std::unique_ptr<QObject> money(moneyComponent.createWithInitialProperties(
-            {{QStringLiteral("amount"), 1500.5}}));
-        QVERIFY(money);
-        const QString formatted = money->property("text").toString();
-        QVERIFY2(!formatted.contains(QStringLiteral("object"), Qt::CaseInsensitive), qPrintable(formatted));
-        QVERIFY2(formatted.contains(QStringLiteral("500")), qPrintable(formatted));
-
-        QQmlComponent dueComponent(&engine, QUrl(QStringLiteral("qrc:/DueLine.qml")));
-        QVERIFY2(dueComponent.isReady(), qPrintable(dueComponent.errorString()));
-        std::unique_ptr<QObject> dueOne(dueComponent.createWithInitialProperties(
-            {{QStringLiteral("dueDate"), QStringLiteral("2026-12-11")},
-             {QStringLiteral("days"), 1},
-             {QStringLiteral("paid"), false}}));
-        QVERIFY(dueOne);
-        auto hasText = [](QObject *root, const QString &needle) {
-            for (QObject *child : root->findChildren<QObject *>()) {
-                const QVariant prop = child->property("text");
-                if (prop.isValid() && prop.toString() == needle)
-                    return true;
-            }
-            return false;
-        };
-        QVERIFY(hasText(dueOne.get(), QStringLiteral("Due 2026-12-11 · 1 day left")));
-
-        std::unique_ptr<QObject> dueOverdue(dueComponent.createWithInitialProperties(
-            {{QStringLiteral("dueDate"), QStringLiteral("2026-12-08")},
-             {QStringLiteral("days"), -2},
-             {QStringLiteral("paid"), false}}));
-        QVERIFY(dueOverdue);
-        QVERIFY(hasText(dueOverdue.get(), QStringLiteral("Due 2026-12-08 · 2 days overdue")));
-
-        QCOMPARE(ledger.addAccount("Asha", "1000", "2026-12-20", ""), QString());
+        QCOMPARE(ledger.addAccount("Asha", "1000", "2026-12-20", "rent", "919876543210", "home"),
+                 QString());
         QCOMPARE(ledger.addAccount("Landlord", "-500", "2026-12-22", ""), QString());
         QCoreApplication::processEvents();
 
-        QQuickItem *detailPane = engine.rootObjects().first()->findChild<QQuickItem *>(
-            QStringLiteral("detailPane"));
-        QVERIFY(detailPane);
-        QVERIFY(hasText(detailPane, QStringLiteral("INITIAL")));
-        QVERIFY(hasText(detailPane, QStringLiteral("PAID")));
-
-        auto findByText = [](QObject *root, const QString &needle) -> QQuickItem * {
-            for (QObject *child : root->findChildren<QObject *>()) {
-                const QVariant prop = child->property("text");
+        auto hasText = [](QObject *root, const QString &needle) {
+            QSet<const QObject *> visited;
+            std::function<bool(QObject *)> walk = [&](QObject *obj) -> bool {
+                if (!obj || visited.contains(obj))
+                    return false;
+                visited.insert(obj);
+                const QVariant prop = obj->property("text");
                 if (prop.isValid() && prop.toString() == needle)
-                    return qobject_cast<QQuickItem *>(child);
-            }
-            return nullptr;
+                    return true;
+                if (auto *item = qobject_cast<QQuickItem *>(obj)) {
+                    for (QQuickItem *child : item->childItems()) {
+                        if (walk(child))
+                            return true;
+                    }
+                }
+                for (QObject *child : obj->children()) {
+                    if (walk(child))
+                        return true;
+                }
+                return false;
+            };
+            return walk(root);
         };
-        QQuickItem *editLabel = findByText(detailPane, QStringLiteral("Edit"));
-        QQuickItem *historyLabel = findByText(detailPane, QStringLiteral("HISTORY"));
-        QVERIFY(editLabel && historyLabel);
-        QVERIFY(editLabel->mapToItem(detailPane, QPointF(0, 0)).y()
-                < historyLabel->mapToItem(detailPane, QPointF(0, 0)).y());
+
+        QQuickItem *detailPane = win->findChild<QQuickItem *>(QStringLiteral("detailPane"));
+        QVERIFY(detailPane);
+        QVERIFY(hasText(detailPane, QStringLiteral("TOTAL YOU GAVE")));
+        QVERIFY(hasText(detailPane, QStringLiteral("TOTAL YOU GOT")));
 
         ledger.select(ledger.accounts()->idAt(0)); // Asha (+1000)
-        QCoreApplication::processEvents();
-        QVERIFY(hasText(detailPane, QStringLiteral("RECEIVED")));
-        QVERIFY(hasText(detailPane, QStringLiteral("1 payment")));
+        QTRY_VERIFY_WITH_TIMEOUT(hasText(detailPane, QStringLiteral("YOU GAVE")), 3000);
+        QVERIFY(hasText(detailPane, QStringLiteral("1 entry")));
 
-        QObject *accountDialog = engine.rootObjects().first()->findChild<QObject *>(
-            QStringLiteral("accountDialog"));
+        QObject *accountDialog = win->findChild<QObject *>(QStringLiteral("accountDialog"));
         QVERIFY(accountDialog);
-        QSignalSpy submittedSpy(accountDialog, SIGNAL(submitted(QString, QString, QString, QString)));
+        QSignalSpy submittedSpy(accountDialog,
+                                SIGNAL(submitted(QString, QString, QString, QString, QString, QString)));
 
         QVERIFY(QMetaObject::invokeMethod(accountDialog, "openAdd"));
         QCOMPARE(accountDialog->property("direction").toString(), QString("receive"));
-        QObject *amountField = accountDialog->findChild<QObject *>(QString());
-        Q_UNUSED(amountField);
         for (QObject *child : accountDialog->findChildren<QObject *>()) {
             if (child->property("placeholderText").toString() == QStringLiteral("500")) {
                 child->setProperty("text", QStringLiteral("750"));
@@ -783,49 +733,47 @@ private slots:
         QCOMPARE(submittedSpy.count(), 1);
         QCOMPARE(submittedSpy.last().at(1).toString(), QString("-750"));
 
-        accountDialog->setProperty("direction", QStringLiteral("receive"));
-        QVERIFY(QMetaObject::invokeMethod(accountDialog, "trySubmit"));
-        QCOMPARE(submittedSpy.count(), 2);
-        QCOMPARE(submittedSpy.last().at(1).toString(), QString("750"));
-
-        QVERIFY(QMetaObject::invokeMethod(accountDialog, "openEdit",
-                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
-        QCOMPARE(accountDialog->property("direction").toString(), QString("receive"));
-
-        QQuickItem *remindersButton = engine.rootObjects().first()->findChild<QQuickItem *>(
-            QStringLiteral("remindersButton"));
-        QQuickItem *exportButton = engine.rootObjects().first()->findChild<QQuickItem *>(
-            QStringLiteral("exportButton"));
-        QQuickItem *syncButton = engine.rootObjects().first()->findChild<QQuickItem *>(
-            QStringLiteral("syncButton"));
-        QVERIFY(remindersButton && exportButton && syncButton);
-        QVERIFY(remindersButton->mapToItem(nullptr, QPointF(0, 0)).x()
-                < exportButton->mapToItem(nullptr, QPointF(0, 0)).x());
-        QVERIFY(exportButton->mapToItem(nullptr, QPointF(0, 0)).x()
-                < syncButton->mapToItem(nullptr, QPointF(0, 0)).x());
-
-        QObject *paymentDialog = engine.rootObjects().first()->findChild<QObject *>(
-            QStringLiteral("paymentDialog"));
+        QObject *paymentDialog = win->findChild<QObject *>(QStringLiteral("paymentDialog"));
         QVERIFY(paymentDialog);
+        QSignalSpy paySubmittedSpy(paymentDialog,
+                                   SIGNAL(submitted(QString, QString, QString, QString, QString, QString, QString)));
         QVERIFY(QMetaObject::invokeMethod(paymentDialog, "openFor",
-                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
-        QCOMPARE(paymentDialog->property("payType").toString(), QString("accept"));
+                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected())),
+                                          Q_ARG(QVariant, QVariant())));
+        QCOMPARE(paymentDialog->property("payType").toString(), QString("got"));
+
+        // Negative numbers in PaymentDialog are rejected with a clear message before submit.
+        for (QObject *child : paymentDialog->findChildren<QObject *>()) {
+            if (child->property("placeholderText").toString() == QStringLiteral("500")) {
+                child->setProperty("text", QStringLiteral("-100"));
+                break;
+            }
+        }
+        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "trySubmit"));
+        QCOMPARE(paySubmittedSpy.count(), 0);
+        QVERIFY(!paymentDialog->property("errorText").toString().isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "openFor",
+                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected())),
+                                          Q_ARG(QVariant, QStringLiteral("gave"))));
+        QCOMPARE(paymentDialog->property("payType").toString(), QString("gave"));
         QVERIFY(QMetaObject::invokeMethod(paymentDialog, "close"));
 
-        QQuickItem *remindBtn = findByText(detailPane, QStringLiteral("Remind"));
-        QVERIFY(remindBtn && remindBtn->isVisible());
-
-        ledger.select(ledger.accounts()->idAt(1)); // Landlord (-500)
-        QCoreApplication::processEvents();
-        QVERIFY(!remindBtn->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "openFor",
+        for (const char *name : {"exportDialog", "syncDialog", "settingsDialog"}) {
+            QObject *dlg = win->findChild<QObject *>(QLatin1String(name));
+            QVERIFY2(dlg, name);
+            QVERIFY(QMetaObject::invokeMethod(dlg, "openDialog"));
+            QVERIFY(QMetaObject::invokeMethod(dlg, "close"));
+        }
+        QObject *whatsappDialog = win->findChild<QObject *>(QStringLiteral("whatsappDialog"));
+        QVERIFY(whatsappDialog);
+        QVERIFY(QMetaObject::invokeMethod(whatsappDialog, "openFor",
                                           Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
-        QCOMPARE(paymentDialog->property("payType").toString(), QString("give"));
-        QVERIFY(QMetaObject::invokeMethod(paymentDialog, "close"));
-
-        QVERIFY(QMetaObject::invokeMethod(accountDialog, "openEdit",
-                                          Q_ARG(QVariant, QVariant::fromValue(ledger.selected()))));
-        QCOMPARE(accountDialog->property("direction").toString(), QString("give"));
+        QVERIFY(QMetaObject::invokeMethod(whatsappDialog, "close"));
+        QObject *remindersDialog = win->findChild<QObject *>(QStringLiteral("remindersDialog"));
+        QVERIFY(remindersDialog);
+        QVERIFY(QMetaObject::invokeMethod(remindersDialog, "open"));
+        QVERIFY(QMetaObject::invokeMethod(remindersDialog, "close"));
     }
 
 private:
@@ -873,13 +821,11 @@ private:
     }
 };
 
-// Keep the suite away from the user's real ledger-app.ini. QSettings remembers
-// the config location after its first use, so this has to run before any
-// Ledger or Settings object is constructed.
 int main(int argc, char *argv[])
 {
     QTemporaryDir config;
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+    qputenv("XDG_DATA_HOME", config.path().toUtf8());
 
     QGuiApplication app(argc, argv);
     LedgerAppTests tests;

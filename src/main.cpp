@@ -1,5 +1,3 @@
-// ledger-app — the FinTUI ledger as a keyboard-driven Omarchy desktop app.
-
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -25,28 +23,24 @@ int main(int argc, char *argv[])
     const bool graphical = arguments.size() == 1 || command == QLatin1String("open");
 
     if (!graphical) {
-        // Commands never need a display, and setting this before the
-        // application object means they also work over SSH.
         qputenv("QT_QPA_PLATFORM", "offscreen");
         if (command == QLatin1String("export") && arguments.contains(QLatin1String("--pdf"))) {
             QGuiApplication app(argc, argv);
             app.setApplicationName(QStringLiteral("ledger-app"));
-            app.setApplicationVersion(QStringLiteral("0.4.6"));
+            app.setApplicationVersion(QStringLiteral("0.5.0"));
             return runCli(arguments);
         }
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
-        app.setApplicationVersion(QStringLiteral("0.4.6"));
+        app.setApplicationVersion(QStringLiteral("0.5.0"));
         return runCli(arguments);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ledger-app"));
     app.setApplicationDisplayName(QStringLiteral("Ledger"));
-    app.setApplicationVersion(QStringLiteral("0.4.6"));
+    app.setApplicationVersion(QStringLiteral("0.5.0"));
 
-    // Matches the window to ledger-app.desktop, so the compositor (Wayland
-    // app_id) and the launcher pick up the installed icon.
     app.setDesktopFileName(QStringLiteral("ledger-app"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("ledger-app"),
                                        QIcon(QStringLiteral(":/ledger-app.svg"))));
@@ -55,7 +49,7 @@ int main(int argc, char *argv[])
 
     Theme theme;
     Settings settings;
-    Ledger ledger;
+    Ledger ledger({}, &settings);
     GitSync sync(ledger.dataDirectory());
     PortalFilePicker picker;
     ledger.setFilePicker(&picker);

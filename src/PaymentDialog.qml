@@ -4,36 +4,46 @@ import QtQuick.Layouts
 import "format.js" as Fmt
 import "Style.js" as Style
 
-// Logs money received or given. The preview shows the balance the account
-// will have, and the backend settles the account when it reaches zero.
+// Records a Khata transaction: either "gave" (You Gave) or "got" (You Got).
 Dialog {
     id: dialog
 
+    property string mode: "add"
     property string accountId
+    property string entryId
     property string accountName
-    property real total: 0
-    property real amountPaid: 0
-    property string payType: "accept"
+    property real currentBalance: 0
+    property real previousDelta: 0
+    property string payType: "got"
     property string errorText
 
-    signal submitted(string id, string type, string amount, string date, string description)
+    signal submitted(string mode, string id, string entryId, string type,
+                     string amount, string date, string description)
 
-    width: Math.min(Style.dp(540), Overlay.overlay ? Overlay.overlay.width - 48 : 540)
+    width: Math.min(Style.dp(560), Overlay.overlay ? Overlay.overlay.width - 48 : 560)
+    height: Overlay.overlay ? Math.min(implicitHeight, Overlay.overlay.height - 48) : implicitHeight
     padding: Style.dp(24)
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
     closePolicy: Popup.CloseOnEscape
 
-    function openFor(account) {
-        var remaining = (account.remaining !== undefined)
-                        ? account.remaining
-                        : (account.amount - account.amountPaid);
+    function entrySignedDelta(type, amount) {
+        return type === "gave" ? amount : -amount;
+    }
+
+    function openFor(account, preferredType) {
+        var remaining = Number(account.remaining || 0);
+        mode = "add";
         accountId = account.id;
+        entryId = "";
         accountName = account.name;
-        total = account.amount;
-        amountPaid = account.amountPaid;
-        payType = remaining < 0 ? "give" : "accept";
+        currentBalance = remaining;
+        previousDelta = 0;
+        if (preferredType === "gave" || preferredType === "got")
+            payType = preferredType;
+        else
+            payType = remaining > 0 ? "got" : "gave";
         amountField.text = "";
         dateField.text = Qt.formatDate(new Date(), "yyyy-MM-dd");
         descField.text = "";
@@ -41,193 +51,319 @@ Dialog {
         open();
     }
 
-    function typedAmount() {
+    function openEdit(account, entry) {
+        var remaining = Number(account.remaining || 0);
+        mode = "edit";
+        accountId = account.id;
+        entryId = entry.id;
+        accountName = account.name;
+        currentBalance = remaining;
+        previousDelta = entrySignedDelta(entry.type, Number(entry.amount || 0));
+        payType = entry.type === "gave" ? "gave" : "got";
+        amountField.text = Fmt.plain(entry.amount || 0);
+        dateField.text = entry.date || Qt.formatDate(new Date(), "yyyy-MM-dd");
+        descField.text = entry.desc || "";
+        errorText = "";
+        open();
+    }
+
+    function rawTypedNumber() {
         var cleaned = amountField.text.replace(/[^0-9.\-]/g, "");
-        var value = Number(cleaned);
-        return isFinite(value) ? value : 0;
+        if (cleaned.length === 0)
+            return NaN;
+        return Number(cleaned);
+    }
+
+    function typedAmount() {
+        var value = rawTypedNumber();
+        return isFinite(value) && value > 0 ? value : 0;
+    }
+
+    function baseBalance() {
+        return currentBalance - previousDelta;
     }
 
     function projectedBalance() {
-        var paid = payType === "accept" ? amountPaid + typedAmount() : amountPaid - typedAmount();
-        return total - paid;
+        return baseBalance() + entrySignedDelta(payType, typedAmount());
     }
 
-    // The popup grabs focus itself when it opens; wait a beat so the amount
-    // field wins and the first keystroke lands there.
-    onOpened: Qt.callLater(function() { amountField.forceActiveFocus() })
+    function settlesToZero() {
+        return typedAmount() > 0 && Math.abs(projectedBalance()) < 0.005;
+    }
+
+    function flipsDirection() {
+        var base = baseBalance();
+        var after = projectedBalance();
+        if (Math.abs(base) < 0.005 || Math.abs(after) < 0.005)
+            return false;
+        return (base > 0 && after < 0) || (base < 0 && after > 0);
+    }
+
+    onOpened: Qt.callLater(function() {
+        amountField.forceActiveFocus();
+        amountField.selectAll();
+    })
 
     background: Rectangle {
         color: theme.panel
         radius: Math.min(8, theme.radius)
         border.width: 1
-        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+        border.color: Style.borderTint(0.12)
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
 
-    contentItem: ColumnLayout {
-        width: dialog.availableWidth
-        spacing: 14
+    contentItem: ScrollView {
+        id: scroll
+        implicitWidth: dialog.availableWidth
+        implicitHeight: formLayout.implicitHeight
+        contentWidth: availableWidth
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
+        ColumnLayout {
+            id: formLayout
+            width: scroll.availableWidth
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Text {
+                    text: dialog.mode === "edit" ? qsTr("Edit entry")
+                        : dialog.payType === "gave" ? qsTr("You Gave") : qsTr("You Got")
+                    color: theme.foreground
+                    font.pixelSize: Style.fs(20)
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                Money {
+                    amount: dialog.currentBalance
+                    signed: true
+                    font.pixelSize: Style.fs(16)
+                }
+            }
+
             Text {
-                text: qsTr("Log a payment")
-                color: theme.foreground
-                font.pixelSize: Style.fs(20)
+                text: {
+                    var bal = dialog.currentBalance;
+                    if (Math.abs(bal) < 0.005)
+                        return qsTr("%1 is settled (%20).").arg(dialog.accountName).arg(ledger.currency);
+                    var formatted = Fmt.money(Math.abs(bal), ledger.currency);
+                    return bal > 0
+                        ? qsTr("%1 currently owes you %2").arg(dialog.accountName).arg(formatted)
+                        : qsTr("You currently owe %1 %2").arg(dialog.accountName).arg(formatted);
+                }
+                color: Math.abs(dialog.currentBalance) < 0.005 ? theme.muted
+                     : dialog.currentBalance > 0 ? theme.green : theme.red
+                font.pixelSize: Style.fs(13)
                 font.bold: true
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
-            Money {
-                amount: dialog.total - dialog.amountPaid
-                signed: true
-                font.pixelSize: Style.fs(16)
-            }
-        }
-
-        Text {
-            text: {
-                var bal = dialog.total - dialog.amountPaid;
-                var formatted = bal < 0
-                    ? "−" + Fmt.money(Math.abs(bal), ledger.currency)
-                    : Fmt.money(bal, ledger.currency);
-                return qsTr("%1 · balance now %2").arg(dialog.accountName).arg(formatted);
-            }
-            color: theme.muted
-            font.pixelSize: Style.fs(13)
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-        }
-
-        RowLayout {
-            spacing: 8
-            ChoiceButton {
-                text: qsTr("Money received")
-                active: dialog.payType === "accept"
-                onClicked: dialog.payType = "accept"
-            }
-            ChoiceButton {
-                text: qsTr("Money given")
-                active: dialog.payType === "give"
-                onClicked: dialog.payType = "give"
-            }
-            Item { Layout.fillWidth: true }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 14
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 5
-                Text {
-                    text: qsTr("AMOUNT (%1)").arg(ledger.currency)
-                    color: theme.muted
-                    font.pixelSize: Style.fs(11)
-                    font.bold: true
-                    font.letterSpacing: 0.8
-                }
-                Field {
-                    id: amountField
+                spacing: 8
+
+                RowLayout {
                     Layout.fillWidth: true
-                    placeholderText: qsTr("500")
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    onAccepted: dialog.trySubmit()
+                    spacing: 8
+                    ChoiceButton {
+                        Layout.fillWidth: true
+                        text: qsTr("− You Gave")
+                        active: dialog.payType === "gave"
+                        activeColor: theme.red
+                        onClicked: dialog.payType = "gave"
+                    }
+                    ChoiceButton {
+                        Layout.fillWidth: true
+                        text: qsTr("+ You Got")
+                        active: dialog.payType === "got"
+                        activeColor: theme.green
+                        onClicked: dialog.payType = "got"
+                    }
                 }
-            }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 5
                 Text {
-                    text: qsTr("DATE")
+                    text: dialog.payType === "gave"
+                          ? qsTr("Money went out from you (lent more, or paid %1 back).").arg(dialog.accountName)
+                          : qsTr("Money came in to you (%1 paid you, or you borrowed).").arg(dialog.accountName)
                     color: theme.muted
-                    font.pixelSize: Style.fs(11)
-                    font.bold: true
-                    font.letterSpacing: 0.8
-                }
-                Field {
-                    id: dateField
+                    font.pixelSize: Style.fs(12)
+                    wrapMode: Text.Wrap
                     Layout.fillWidth: true
-                    placeholderText: qsTr("YYYY-MM-DD")
-                    onAccepted: dialog.trySubmit()
                 }
             }
-        }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 5
-            Text {
-                text: qsTr("DESCRIPTION")
-                color: theme.muted
-                font.pixelSize: Style.fs(11)
-                font.bold: true
-                font.letterSpacing: 0.8
-            }
-            Field {
-                id: descField
-                Layout.fillWidth: true
-                placeholderText: qsTr("UPI, cash, bank transfer")
-                onAccepted: dialog.trySubmit()
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: Style.dp(38)
-            radius: Math.min(4, theme.radius)
-            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                Layout.fillWidth: true
+                spacing: 14
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: qsTr("AMOUNT (%1)").arg(ledger.currency)
+                            color: theme.muted
+                            font.pixelSize: Style.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 0.8
+                            Layout.fillWidth: true
+                        }
+                        FlatButton {
+                            visible: dialog.mode === "add" && Math.abs(dialog.currentBalance) >= 0.01
+                            text: qsTr("Settle full balance")
+                            implicitHeight: Style.dp(22)
+                            leftPadding: 8
+                            rightPadding: 8
+                            font.pixelSize: Style.fs(11)
+                            onClicked: {
+                                dialog.payType = dialog.currentBalance > 0 ? "got" : "gave";
+                                amountField.text = Fmt.plain(Math.abs(dialog.currentBalance));
+                            }
+                        }
+                    }
+                    Field {
+                        id: amountField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("500")
+                        inputMethodHints: Qt.ImhFormattedNumbersOnly
+                        onAccepted: dialog.trySubmit()
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: qsTr("DATE")
+                            color: theme.muted
+                            font.pixelSize: Style.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 0.8
+                            Layout.fillWidth: true
+                        }
+                        FlatButton {
+                            text: qsTr("Today")
+                            implicitHeight: Style.dp(22)
+                            leftPadding: 8
+                            rightPadding: 8
+                            font.pixelSize: Style.fs(11)
+                            onClicked: dateField.text = Qt.formatDate(new Date(), "yyyy-MM-dd")
+                        }
+                    }
+                    Field {
+                        id: dateField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("YYYY-MM-DD")
+                        onAccepted: dialog.trySubmit()
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
                 Text {
-                    text: qsTr("BALANCE AFTER")
+                    text: qsTr("DESCRIPTION")
                     color: theme.muted
                     font.pixelSize: Style.fs(11)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
-                Item { Layout.fillWidth: true }
-                Money {
-                    amount: dialog.projectedBalance()
-                    signed: true
-                    font.pixelSize: Style.fs(16)
-                    font.bold: true
+                Field {
+                    id: descField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("UPI, cash, bank transfer, lunch split")
+                    onAccepted: dialog.trySubmit()
                 }
             }
-        }
 
-        Text {
-            visible: dialog.errorText.length > 0
-            text: dialog.errorText
-            color: theme.red
-            font.pixelSize: Style.fs(13)
-            wrapMode: Text.Wrap
-            Layout.fillWidth: true
-        }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: previewRow.implicitHeight + 16
+                radius: Math.min(4, theme.radius)
+                color: Style.borderTint(0.05)
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Item { Layout.fillWidth: true }
-            FlatButton {
-                text: qsTr("Cancel")
-                onClicked: dialog.close()
+                RowLayout {
+                    id: previewRow
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 8
+                    Text {
+                        text: {
+                            var after = dialog.projectedBalance();
+                            if (Math.abs(after) < 0.005)
+                                return qsTr("AFTER THIS · Account settled");
+                            return after > 0 ? qsTr("AFTER THIS · They will owe you")
+                                             : qsTr("AFTER THIS · You will owe them");
+                        }
+                        color: theme.muted
+                        font.pixelSize: Style.fs(11)
+                        font.bold: true
+                        font.letterSpacing: 0.6
+                    }
+                    Chip {
+                        visible: dialog.settlesToZero()
+                        label: qsTr("SETTLES")
+                        tint: theme.green
+                    }
+                    Chip {
+                        visible: dialog.flipsDirection()
+                        label: qsTr("FLIPS WHO OWES")
+                        tint: theme.yellow
+                    }
+                    Item { Layout.fillWidth: true }
+                    Money {
+                        amount: Math.abs(dialog.projectedBalance())
+                        color: Math.abs(dialog.projectedBalance()) < 0.005 ? theme.green
+                             : dialog.projectedBalance() > 0 ? theme.green : theme.red
+                        font.pixelSize: Style.fs(16)
+                        font.bold: true
+                    }
+                }
             }
-            AccentButton {
-                text: dialog.payType === "accept" ? qsTr("Log received") : qsTr("Log given")
-                onClicked: dialog.trySubmit()
+
+            Text {
+                visible: dialog.errorText.length > 0
+                text: dialog.errorText
+                color: theme.red
+                font.pixelSize: Style.fs(13)
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                FlatButton {
+                    text: qsTr("Cancel")
+                    onClicked: dialog.close()
+                }
+                AccentButton {
+                    text: dialog.mode === "edit" ? qsTr("Save changes")
+                        : dialog.payType === "gave" ? qsTr("Save You Gave")
+                                                    : qsTr("Save You Got")
+                    onClicked: dialog.trySubmit()
+                }
             }
         }
     }
 
     function trySubmit() {
         errorText = "";
-        submitted(accountId, payType, amountField.text, dateField.text, descField.text);
+        var raw = rawTypedNumber();
+        if (isFinite(raw) && raw < 0) {
+            errorText = qsTr("Enter a positive amount — choose You Gave or You Got above.");
+            return;
+        }
+        submitted(mode, accountId, entryId, payType, amountField.text, dateField.text, descField.text);
     }
 }

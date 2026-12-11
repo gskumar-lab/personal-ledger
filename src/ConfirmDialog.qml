@@ -3,8 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-// Shared confirmation step for deleting and removing, so a click or a key
-// never destroys a record on its own.
 Dialog {
     id: dialog
 
@@ -31,7 +29,6 @@ Dialog {
         open();
     }
 
-    // Cancel is focused by default so a stray Return never confirms.
     onOpened: Qt.callLater(function() { cancelButton.forceActiveFocus() })
 
     background: Rectangle {
@@ -39,8 +36,7 @@ Dialog {
         radius: Math.min(8, theme.radius)
         border.width: 1
         border.color: dialog.danger ? Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.5)
-                                    : Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                              theme.foreground.b, 0.12)
+                                    : Style.borderTint(0.12)
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
@@ -78,7 +74,6 @@ Dialog {
             }
             AccentButton {
                 text: dialog.confirmLabel
-                // A destructive confirmation is red, not the accent.
                 danger: dialog.danger
                 onClicked: {
                     dialog.close();

@@ -6,19 +6,23 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QVariantMap>
 
 #include <memory>
+
+#include "merge.h"
 
 namespace {
 
 QProcessEnvironment gitEnvironment()
 {
     auto environment = QProcessEnvironment::systemEnvironment();
-    // Never wait for a username on a terminal nobody can see.
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     environment.insert(QStringLiteral("GIT_MERGE_AUTOEDIT"), QStringLiteral("no"));
     environment.insert(QStringLiteral("GIT_EDITOR"), QStringLiteral("true"));
@@ -159,6 +163,7 @@ void GitSync::begin(bool automatic, const QString &commitMessage, const QString 
 {
     m_syncing = true;
     m_conflict = false;
+    m_syncError = false;
     m_automatic = automatic;
     m_commitMessage = commitMessage;
     m_pendingRemote = remoteUrl.trimmed();
@@ -229,12 +234,66 @@ void GitSync::continueAfterCommit()
     pull();
 }
 
+bool GitSync::tryAutoMergeConflict(QString *errorMessage)
+{
+    auto readStage = [this](const QString &spec, QJsonObject *objOut) -> bool {
+        const Result res = run({QStringLiteral("show"), spec}, 5000);
+        if (!res.ok)
+            return false;
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(res.output.toUtf8(), &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject())
+            return false;
+        *objOut = doc.object();
+        return true;
+    };
+
+    QJsonObject baseDoc, oursDoc, theirsDoc;
+    if (!readStage(QStringLiteral(":1:data.json"), &baseDoc)
+        || !readStage(QStringLiteral(":2:data.json"), &oursDoc)
+        || !readStage(QStringLiteral(":3:data.json"), &theirsDoc)) {
+        if (errorMessage)
+            *errorMessage = tr("Could not read all merge stages for smart merge.");
+        return false;
+    }
+
+    QJsonObject mergedDoc;
+    if (!LedgerMerge::mergeDocuments(baseDoc, oursDoc, theirsDoc, &mergedDoc)) {
+        if (errorMessage)
+            *errorMessage = tr("Schema mismatch during smart merge.");
+        return false;
+    }
+
+    QByteArray bytes = QJsonDocument(mergedDoc).toJson(QJsonDocument::Indented);
+    if (!bytes.endsWith('\n'))
+        bytes.append('\n');
+
+    QSaveFile file(QDir(m_repository).filePath(QStringLiteral("data.json")));
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        if (errorMessage)
+            *errorMessage = tr("Could not write merged data.json.");
+        return false;
+    }
+
+    const Result staged = run({QStringLiteral("add"), QStringLiteral("data.json")});
+    if (!staged.ok) {
+        if (errorMessage)
+            *errorMessage = staged.output;
+        return false;
+    }
+    const Result committed = run({QStringLiteral("commit"), QStringLiteral("-m"),
+                                  tr("Auto-merged remote and local ledger changes")});
+    if (!committed.ok) {
+        if (errorMessage)
+            *errorMessage = committed.output;
+        return false;
+    }
+    return true;
+}
+
 void GitSync::pull()
 {
     setStatus(tr("Pulling from %1…").arg(m_branch));
-    // Force a merge. A user-wide pull.rebase setting would turn the conflict
-    // into a rebase, where --ours means the remote side and the abort command
-    // differs; the conflict UI is written for merges.
     exec({QStringLiteral("-c"), QStringLiteral("pull.rebase=false"),
           QStringLiteral("-c"), QStringLiteral("pull.ff=true"),
           QStringLiteral("-c"), QStringLiteral("core.editor=true"), QStringLiteral("pull"),
@@ -244,13 +303,27 @@ void GitSync::pull()
              if (ok) {
                  if (!output.isEmpty())
                      append(output);
+                 if (!output.contains(QStringLiteral("Already up to date"), Qt::CaseInsensitive))
+                     emit dataReloaded();
                  push();
                  return;
              }
 
              const Result conflicts = run({QStringLiteral("ls-files"), QStringLiteral("-u")});
              if (conflicts.output.contains(QStringLiteral("data.json"))) {
+                 QString mergeNote;
+                 if (tryAutoMergeConflict(&mergeNote)) {
+                     append(tr("Smart 3-way merge resolved concurrent edits in data.json."));
+                     emit dataReloaded();
+                     refresh();
+                     push();
+                     return;
+                 }
+
+                 if (!mergeNote.isEmpty())
+                     append(mergeNote);
                  setConflict(true);
+                 m_syncError = true;
                  setStatus(tr("Merge conflict in data.json. Choose which side to keep."));
                  append(tr("A merge conflict needs a decision."));
                  m_syncing = false;
@@ -300,7 +373,6 @@ void GitSync::resolveConflict(int choice)
     if (choice == 2) {
         Result abort = run({QStringLiteral("merge"), QStringLiteral("--abort")});
         if (!abort.ok) {
-            // An older sync may have left a rebase behind; clear that too.
             const Result rebaseAbort = run({QStringLiteral("rebase"), QStringLiteral("--abort")});
             if (rebaseAbort.ok)
                 abort = rebaseAbort;
@@ -347,6 +419,7 @@ void GitSync::finish(bool ok, const QString &message)
 {
     m_syncing = false;
     m_conflict = false;
+    m_syncError = !ok;
     setStatus(message);
     append(message);
     emit finished(ok, message);
@@ -392,9 +465,6 @@ void GitSync::addRemote(const QString &url)
         setStatus(tr("Enter a remote URL first."));
         return;
     }
-    // Update an existing remote instead of relying on "git remote add" failing
-    // first. The fallback still handles a remote changed outside the app while
-    // the cached URL was stale.
     const bool exists = !m_remoteUrl.isEmpty();
     QStringList arguments{QStringLiteral("remote"),
                           exists ? QStringLiteral("set-url") : QStringLiteral("add"),
@@ -455,8 +525,6 @@ void GitSync::useRemoteData()
         return;
     }
 
-    // Keep a copy before anything is overwritten. The data folder only holds
-    // data.json and the git repository, so the extra file is harmless.
     const QString dataFile = m_repository + QStringLiteral("/data.json");
     const QString backup = m_repository + QStringLiteral("/data.json.local-")
                            + QDateTime::currentDateTime()
@@ -466,54 +534,83 @@ void GitSync::useRemoteData()
         return;
     }
 
-    // The remote's default branch is the one holding the data we want; the
-    // local branch may be named differently after an unrelated init.
-    QString branch = m_branch;
-    const Result head = run({QStringLiteral("ls-remote"), QStringLiteral("--symref"),
-                             QStringLiteral("origin"), QStringLiteral("HEAD")}, 10000);
-    if (head.ok) {
-        const QString prefix = QStringLiteral("ref: refs/heads/");
-        for (const QString &line : head.output.split(QLatin1Char('\n'))) {
-            if (!line.startsWith(prefix) || !line.contains(QStringLiteral("\tHEAD")))
-                continue;
-            const QString candidate = line.mid(prefix.size(),
-                                               line.indexOf(QLatin1Char('\t')) - prefix.size());
-            if (!candidate.isEmpty())
-                branch = candidate;
-            break;
-        }
-    }
+    m_syncing = true;
+    m_syncError = false;
+    setStatus(tr("Checking remote branch…"));
+    append(tr("Fetching remote data…"));
+    emit stateChanged();
 
-    const Result fetch = run({QStringLiteral("fetch"), QStringLiteral("origin"), branch}, 30000);
-    if (!fetch.ok) {
-        setStatus(tr("Could not fetch %1: %2").arg(branch, fetch.output));
-        return;
-    }
-    if (!run({QStringLiteral("cat-file"), QStringLiteral("-e"),
-              QStringLiteral("FETCH_HEAD:data.json")}).ok) {
-        setStatus(tr("The remote branch has no data.json."));
-        return;
-    }
+    exec({QStringLiteral("ls-remote"), QStringLiteral("--symref"),
+          QStringLiteral("origin"), QStringLiteral("HEAD")},
+         [this](bool headOk, const QString &headOutput) {
+             QString branch = m_branch;
+             if (headOk) {
+                 const QString prefix = QStringLiteral("ref: refs/heads/");
+                 for (const QString &line : headOutput.split(QLatin1Char('\n'))) {
+                     if (!line.startsWith(prefix) || !line.contains(QStringLiteral("\tHEAD")))
+                         continue;
+                     const QString candidate =
+                         line.mid(prefix.size(), line.indexOf(QLatin1Char('\t')) - prefix.size());
+                     if (!candidate.isEmpty())
+                         branch = candidate;
+                     break;
+                 }
+             }
 
-    // Discard local edits (the backup is safe) and put the current branch at
-    // the fetched commit. Rename it to the remote branch so later syncs use
-    // the same ref instead of creating a new one.
-    run({QStringLiteral("reset"), QStringLiteral("--hard")});
-    const Result adopt = run({QStringLiteral("checkout"), QStringLiteral("-B"), branch,
-                              QStringLiteral("FETCH_HEAD")});
-    if (!adopt.ok) {
-        setStatus(tr("Could not adopt the remote branch: %1").arg(adopt.output));
-        return;
-    }
-    if (m_branch != branch)
-        run({QStringLiteral("branch"), QStringLiteral("-D"), m_branch});
+             setStatus(tr("Fetching %1…").arg(branch));
+             exec({QStringLiteral("fetch"), QStringLiteral("origin"), branch},
+                  [this, branch](bool fetchOk, const QString &fetchOutput) {
+                      if (!fetchOk) {
+                          m_syncing = false;
+                          m_syncError = true;
+                          const QString msg = tr("Could not fetch %1: %2").arg(branch, fetchOutput);
+                          setStatus(msg);
+                          append(msg);
+                          emit finished(false, msg);
+                          emit stateChanged();
+                          return;
+                      }
+                      if (!run({QStringLiteral("cat-file"), QStringLiteral("-e"),
+                                QStringLiteral("FETCH_HEAD:data.json")}).ok) {
+                          m_syncing = false;
+                          m_syncError = true;
+                          const QString msg = tr("The remote branch has no data.json.");
+                          setStatus(msg);
+                          append(msg);
+                          emit finished(false, msg);
+                          emit stateChanged();
+                          return;
+                      }
 
-    emit dataReloaded();
-    refresh();
-    const QString message =
-        tr("Remote data adopted from %1. A local backup was kept.").arg(branch);
-    setStatus(message);
-    append(message);
+                      run({QStringLiteral("reset"), QStringLiteral("--hard")});
+                      const Result adopt = run({QStringLiteral("checkout"), QStringLiteral("-B"),
+                                                branch, QStringLiteral("FETCH_HEAD")});
+                      if (!adopt.ok) {
+                          m_syncing = false;
+                          m_syncError = true;
+                          const QString msg =
+                              tr("Could not adopt the remote branch: %1").arg(adopt.output);
+                          setStatus(msg);
+                          append(msg);
+                          emit finished(false, msg);
+                          emit stateChanged();
+                          return;
+                      }
+                      if (m_branch != branch)
+                          run({QStringLiteral("branch"), QStringLiteral("-D"), m_branch});
+
+                      m_syncing = false;
+                      m_syncError = false;
+                      emit dataReloaded();
+                      refresh();
+                      const QString message =
+                          tr("Remote data adopted from %1. A local backup was kept.").arg(branch);
+                      setStatus(message);
+                      append(message);
+                      emit finished(true, message);
+                      emit stateChanged();
+                  });
+         });
 }
 
 QString GitSync::autoMessage() const
