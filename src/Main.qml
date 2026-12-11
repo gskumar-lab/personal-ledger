@@ -14,7 +14,7 @@ ApplicationWindow {
                                            ? Screen.desktopAvailableHeight : 800
     readonly property int maxInitialWidth: Math.max(480, availableWidth - 48)
     readonly property int maxInitialHeight: Math.max(400, availableHeight - 48)
-    readonly property bool narrowLayout: width < 760
+    readonly property bool narrowLayout: width < 680
 
     width: Math.min(1160, maxInitialWidth)
     height: Math.min(780, maxInitialHeight)
@@ -30,6 +30,7 @@ ApplicationWindow {
     Material.foreground: theme.foreground
     Material.background: theme.panel
 
+    property string viewMode: "contacts"
     property bool helpVisible: false
     property bool narrowDetailOpen: false
     property string pendingAction
@@ -41,7 +42,8 @@ ApplicationWindow {
                                        || whatsappDialog.visible || syncDialog.visible
                                        || remindersDialog.visible || settingsDialog.visible
                                        || helpVisible
-    readonly property bool typing: filterBar.searchField.activeFocus || dialogOpen
+    readonly property bool typing: filterBar.searchField.activeFocus
+                                   || daybookView.searchField.activeFocus || dialogOpen
 
     function textSizeLabel(percent) {
         return filterBar.textSizeLabel(percent);
@@ -143,8 +145,20 @@ ApplicationWindow {
     }
 
     function restoreFocus() {
-        if (!dialogOpen)
+        if (dialogOpen)
+            return;
+        if (viewMode === "daybook")
+            daybookView.listView.forceActiveFocus();
+        else
             listPane.listView.forceActiveFocus();
+    }
+
+    function setViewMode(mode) {
+        if (mode === viewMode)
+            return;
+        viewMode = mode;
+        narrowDetailOpen = false;
+        Qt.callLater(restoreFocus);
     }
 
     // ---- shortcuts -------------------------------------------------------
@@ -162,9 +176,27 @@ ApplicationWindow {
         onActivated: Qt.quit()
     }
     Shortcut {
-        sequence: "Space"
+        sequence: "V"
         context: Qt.ApplicationShortcut
         enabled: !win.typing
+        onActivated: win.setViewMode(win.viewMode === "contacts" ? "daybook" : "contacts")
+    }
+    Shortcut {
+        sequence: "Ctrl+1"
+        context: Qt.ApplicationShortcut
+        enabled: !win.dialogOpen
+        onActivated: win.setViewMode("contacts")
+    }
+    Shortcut {
+        sequence: "Ctrl+2"
+        context: Qt.ApplicationShortcut
+        enabled: !win.dialogOpen
+        onActivated: win.setViewMode("daybook")
+    }
+    Shortcut {
+        sequence: "Space"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: win.primaryAction()
     }
     Shortcut {
@@ -176,25 +208,25 @@ ApplicationWindow {
     Shortcut {
         sequence: "E"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: win.editSelected()
     }
     Shortcut {
         sequence: "D"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: win.deleteSelected()
     }
     Shortcut {
         sequence: "R"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: win.removeLatestEntry()
     }
     Shortcut {
         sequence: "W"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: win.remindSelected()
     }
     Shortcut {
@@ -206,7 +238,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "S"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: filterBar.openSortMenu()
     }
     Shortcut {
@@ -232,38 +264,43 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: !win.dialogOpen
         onActivated: {
-            filterBar.searchField.forceActiveFocus();
-            filterBar.searchField.selectAll();
+            if (win.viewMode === "daybook") {
+                daybookView.searchField.forceActiveFocus();
+                daybookView.searchField.selectAll();
+            } else {
+                filterBar.searchField.forceActiveFocus();
+                filterBar.searchField.selectAll();
+            }
         }
     }
     Shortcut {
         sequence: "1"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: ledger.filterMode = "receive"
     }
     Shortcut {
         sequence: "2"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: ledger.filterMode = "give"
     }
     Shortcut {
         sequence: "3"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: ledger.filterMode = "paid"
     }
     Shortcut {
         sequence: "4"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: ledger.filterMode = "all"
     }
     Shortcut {
         sequence: "5"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && win.viewMode === "contacts"
         onActivated: ledger.filterMode = "overdue"
     }
     Shortcut {
@@ -313,6 +350,10 @@ ApplicationWindow {
                 listPane.listView.forceActiveFocus();
                 return;
             }
+            if (win.viewMode === "daybook") {
+                daybookView.clearFilters();
+                return;
+            }
             filterBar.searchField.text = "";
             ledger.search = "";
             ledger.tagFilter = "";
@@ -332,7 +373,9 @@ ApplicationWindow {
             spacing: 0
 
             HeaderBar {
+                viewMode: win.viewMode
                 remindersActive: remindersDialog.visible
+                onViewModeSelected: function(mode) { win.setViewMode(mode); }
                 onRemindersRequested: remindersDialog.open()
                 onExportRequested: exportDialog.openDialog()
                 onSyncRequested: syncDialog.openDialog()
@@ -342,6 +385,7 @@ ApplicationWindow {
 
             FilterBar {
                 id: filterBar
+                visible: win.viewMode === "contacts"
                 onFocusListRequested: listPane.listView.forceActiveFocus()
                 onTextSizeChanged: win.announceTextSize()
             }
@@ -371,16 +415,20 @@ ApplicationWindow {
                 }
             }
 
+            // Contacts 50-50 split view
             RowLayout {
+                visible: win.viewMode === "contacts"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 0
 
                 AccountListPane {
                     id: listPane
+                    objectName: "listPane"
                     visible: !win.narrowLayout || !win.narrowDetailOpen
                     showDetailsShortcut: win.narrowLayout
                     Layout.fillWidth: true
+                    Layout.preferredWidth: win.narrowLayout ? win.width : 1
                     Layout.fillHeight: true
                     onPrimaryActivated: win.primaryAction()
                     onOpenDetailsRequested: win.narrowDetailOpen = true
@@ -390,10 +438,8 @@ ApplicationWindow {
                     objectName: "detailPane"
                     showCloseButton: win.narrowLayout
                     visible: !win.narrowLayout || win.narrowDetailOpen
-                    Layout.fillWidth: win.narrowLayout
-                    Layout.preferredWidth: win.narrowLayout
-                        ? win.width
-                        : Math.min(Style.dp(440), Math.max(300, Math.round(win.width * 0.42)))
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: win.narrowLayout ? win.width : 1
                     Layout.fillHeight: true
 
                     onCloseRequested: {
@@ -443,6 +489,25 @@ ApplicationWindow {
                     onTagClicked: function(tag) {
                         ledger.tagFilter = ledger.tagFilter.toLowerCase() === tag.toLowerCase() ? "" : tag;
                     }
+                }
+            }
+
+            // Daybook chronological view
+            DaybookView {
+                id: daybookView
+                objectName: "daybookView"
+                visible: win.viewMode === "daybook"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                onOpenContactRequested: function(accountId) {
+                    ledger.select(accountId);
+                    win.setViewMode("contacts");
+                }
+                onEditEntryRequested: function(accountId, entry) {
+                    var account = ledger.account(accountId);
+                    if (account.id)
+                        paymentDialog.openEdit(account, entry);
                 }
             }
 

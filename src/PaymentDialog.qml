@@ -149,7 +149,7 @@ Dialog {
                 text: {
                     var bal = dialog.currentBalance;
                     if (Math.abs(bal) < 0.005)
-                        return qsTr("%1 is settled (%20).").arg(dialog.accountName).arg(ledger.currency);
+                        return qsTr("%1 is settled (%2).").arg(dialog.accountName, Fmt.money(0, ledger.currency));
                     var formatted = Fmt.money(Math.abs(bal), ledger.currency);
                     return bal > 0
                         ? qsTr("%1 currently owes you %2").arg(dialog.accountName).arg(formatted)

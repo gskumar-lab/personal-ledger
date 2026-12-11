@@ -8,6 +8,7 @@ Do not hand-edit the JSON when these commands can do the work.
 ```sh
 ledger-app check --json
 ledger-app list --filter receive --json
+ledger-app daybook --type got --range 7d --json
 ledger-app reminders --json
 ```
 

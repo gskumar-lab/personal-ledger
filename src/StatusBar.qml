@@ -50,7 +50,7 @@ Rectangle {
         }
 
         Text {
-            text: qsTr("Space entry · R remove · A add · E edit · D delete · M reminders · G sync · , settings · ? shortcuts")
+            text: qsTr("V contacts/daybook · Space entry · A add · E edit · D delete · M reminders · G sync · , settings · ?")
             color: theme.muted
             font.pixelSize: Style.fs(11)
             elide: Text.ElideRight

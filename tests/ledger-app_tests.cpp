@@ -649,11 +649,51 @@ private slots:
                  0);
         QVERIFY(QFile::exists(contactPdf));
         QCOMPARE(runCli({"ledger-app", "list", "--data-dir", dir.path(), "--json"}), 0);
+        QCOMPARE(runCli({"ledger-app", "daybook", "--data-dir", dir.path(), "--json"}), 0);
         QCOMPARE(runCli({"ledger-app", "check", "--data-dir", dir.path(), "--json"}), 0);
         QCOMPARE(runCli({"ledger-app", "reminders", "--data-dir", dir.path(), "--json"}), 0);
 
         Ledger reloaded(dir.path());
         QCOMPARE(reloaded.toReceive(), 300.0);
+    }
+
+    void daybookFiltersByTypeRangeTagAndSearch()
+    {
+        QTemporaryDir dir;
+        Ledger ledger(dir.path());
+        const QDate today = QDate::currentDate();
+        const QString todayStr = today.toString("yyyy-MM-dd");
+        const QString oldStr = today.addDays(-40).toString("yyyy-MM-dd");
+
+        QCOMPARE(ledger.addAccount("Asha", "1000", "", "rent", "", "home"), QString());
+        const QString ashaId = ledger.selectedId();
+        QCOMPARE(ledger.logEntry(ashaId, "got", "250", oldStr, "old cash"), QString());
+
+        QCOMPARE(ledger.addAccount("Ravi", "-400", "", "lunch", "", "food"), QString());
+        const QString raviId = ledger.selectedId();
+        QCOMPARE(ledger.logEntry(raviId, "gave", "100", todayStr, "UPI"), QString());
+
+        const QVariantMap all = ledger.daybook();
+        QCOMPARE(all.value("count").toInt(), 4);
+        QCOMPARE(all.value("totalGave").toDouble(), 1100.0);
+        QCOMPARE(all.value("totalGot").toDouble(), 650.0);
+        QCOMPARE(all.value("net").toDouble(), 450.0);
+        // Newest date appears first.
+        QCOMPARE(all.value("entries").toList().last().toMap().value("date").toString(), oldStr);
+
+        const QVariantMap onlyGave = ledger.daybook("gave");
+        QCOMPARE(onlyGave.value("count").toInt(), 2);
+        QCOMPARE(onlyGave.value("totalGave").toDouble(), 1100.0);
+        QCOMPARE(onlyGave.value("totalGot").toDouble(), 0.0);
+
+        const QVariantMap onlyToday = ledger.daybook("all", "today");
+        QCOMPARE(onlyToday.value("count").toInt(), 3);
+
+        const QVariantMap onlyHome = ledger.daybook("all", "all", "home");
+        QCOMPARE(onlyHome.value("count").toInt(), 2);
+
+        const QVariantMap searched = ledger.daybook("all", "all", "", "old cash");
+        QCOMPARE(searched.value("count").toInt(), 1);
     }
 
     void qmlLoadsCleanly()
@@ -710,6 +750,23 @@ private slots:
         QVERIFY(detailPane);
         QVERIFY(hasText(detailPane, QStringLiteral("TOTAL YOU GAVE")));
         QVERIFY(hasText(detailPane, QStringLiteral("TOTAL YOU GOT")));
+
+        // Verify 50-50 split width on desktop window size.
+        QQuickItem *listPane = win->findChild<QQuickItem *>(QStringLiteral("listPane"));
+        QVERIFY(listPane && listPane != detailPane);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(listPane->width() - detailPane->width()) <= 2.0, 2000);
+
+        // Switch to Daybook view and back.
+        QQuickItem *daybookView = win->findChild<QQuickItem *>(QStringLiteral("daybookView"));
+        QVERIFY(daybookView);
+        QVERIFY(!daybookView->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(win, "setViewMode", Q_ARG(QVariant, QStringLiteral("daybook"))));
+        QCoreApplication::processEvents();
+        QVERIFY(daybookView->isVisible());
+        QVERIFY(hasText(daybookView, QStringLiteral("All activity")));
+        QVERIFY(QMetaObject::invokeMethod(win, "setViewMode", Q_ARG(QVariant, QStringLiteral("contacts"))));
+        QCoreApplication::processEvents();
+        QVERIFY(!daybookView->isVisible());
 
         ledger.select(ledger.accounts()->idAt(0)); // Asha (+1000)
         QTRY_VERIFY_WITH_TIMEOUT(hasText(detailPane, QStringLiteral("YOU GAVE")), 3000);

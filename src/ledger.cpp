@@ -499,6 +499,137 @@ QVariantMap Ledger::account(const QString &id) const
     return m_accounts.at(index).toMap(QDate::currentDate(), m_reminderDays);
 }
 
+QVariantMap Ledger::daybook(const QString &typeFilter, const QString &rangeFilter,
+                            const QString &tagFilter, const QString &search) const
+{
+    const QDate today = QDate::currentDate();
+    const QString typeClean = typeFilter.trimmed().toLower();
+    const QString rangeClean = rangeFilter.trimmed().toLower();
+    const QString tagNeedle = tagFilter.trimmed().toLower();
+    const QString searchNeedle = search.trimmed().toLower();
+
+    struct Row {
+        QString accountId;
+        QString accountName;
+        QStringList tags;
+        qint64 accountRemainingMinor = 0;
+        bool accountSettled = false;
+        Entry entry;
+        qint64 runningBalanceMinor = 0;
+        int seq = 0;
+    };
+
+    QVector<Row> rows;
+    int seqCounter = 0;
+    for (const auto &account : m_accounts) {
+        if (!tagNeedle.isEmpty()) {
+            bool hasTag = false;
+            for (const QString &tag : account.tags) {
+                if (tag.toLower() == tagNeedle) {
+                    hasTag = true;
+                    break;
+                }
+            }
+            if (!hasTag)
+                continue;
+        }
+
+        const qint64 accRem = account.remainingMinor();
+        const bool accSettled = (accRem == 0);
+        qint64 running = 0;
+
+        for (const auto &entry : account.entries) {
+            running += entry.signedDeltaMinor();
+            const int seq = seqCounter++;
+
+            if (typeClean == QLatin1String("gave") && entry.type != QLatin1String("gave"))
+                continue;
+            if (typeClean == QLatin1String("got") && entry.type != QLatin1String("got"))
+                continue;
+
+            const QDate d = ledgerDate(entry.date);
+            if (rangeClean == QLatin1String("today")) {
+                if (d != today)
+                    continue;
+            } else if (rangeClean == QLatin1String("7d")) {
+                if (!d.isValid() || d < today.addDays(-6) || d > today)
+                    continue;
+            } else if (rangeClean == QLatin1String("30d")) {
+                if (!d.isValid() || d < today.addDays(-29) || d > today)
+                    continue;
+            } else if (rangeClean == QLatin1String("month")) {
+                if (!d.isValid() || d.year() != today.year() || d.month() != today.month())
+                    continue;
+            }
+
+            if (!searchNeedle.isEmpty()) {
+                const QString haystack = (account.name + QLatin1Char('\n') + entry.desc
+                                          + QLatin1Char('\n') + entry.date + QLatin1Char('\n')
+                                          + account.tags.join(QLatin1Char(' ')) + QLatin1Char('\n')
+                                          + account.info)
+                                             .toLower();
+                if (!haystack.contains(searchNeedle))
+                    continue;
+            }
+
+            rows.append({account.id, account.name, account.tags, accRem, accSettled,
+                         entry, running, seq});
+        }
+    }
+
+    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        if (a.entry.date != b.entry.date)
+            return a.entry.date > b.entry.date;
+        if (a.entry.updatedAt != b.entry.updatedAt)
+            return a.entry.updatedAt > b.entry.updatedAt;
+        return a.seq > b.seq;
+    });
+
+    qint64 totalGaveMinor = 0;
+    qint64 totalGotMinor = 0;
+    QVariantList entryList;
+    entryList.reserve(rows.size());
+
+    for (const auto &row : rows) {
+        if (row.entry.type == QLatin1String("gave"))
+            totalGaveMinor += row.entry.amountMinor;
+        else
+            totalGotMinor += row.entry.amountMinor;
+
+        const QDate d = ledgerDate(row.entry.date);
+        QString dateLabel = row.entry.date;
+        if (d == today)
+            dateLabel = tr("Today");
+        else if (d == today.addDays(-1))
+            dateLabel = tr("Yesterday");
+
+        QVariantMap map;
+        map.insert(QStringLiteral("accountId"), row.accountId);
+        map.insert(QStringLiteral("accountName"), row.accountName);
+        map.insert(QStringLiteral("tags"), row.tags);
+        map.insert(QStringLiteral("tagsText"), row.tags.join(QStringLiteral(", ")));
+        map.insert(QStringLiteral("accountRemaining"), minorToDouble(row.accountRemainingMinor));
+        map.insert(QStringLiteral("accountPaid"), row.accountSettled);
+        map.insert(QStringLiteral("entryId"), row.entry.id);
+        map.insert(QStringLiteral("date"), row.entry.date);
+        map.insert(QStringLiteral("dateLabel"), dateLabel);
+        map.insert(QStringLiteral("type"), row.entry.type);
+        map.insert(QStringLiteral("amount"), minorToDouble(row.entry.amountMinor));
+        map.insert(QStringLiteral("runningBalance"), minorToDouble(row.runningBalanceMinor));
+        map.insert(QStringLiteral("desc"), row.entry.desc);
+        map.insert(QStringLiteral("entry"), row.entry.toMap(row.runningBalanceMinor));
+        entryList.append(map);
+    }
+
+    QVariantMap result;
+    result.insert(QStringLiteral("entries"), entryList);
+    result.insert(QStringLiteral("count"), entryList.size());
+    result.insert(QStringLiteral("totalGave"), minorToDouble(totalGaveMinor));
+    result.insert(QStringLiteral("totalGot"), minorToDouble(totalGotMinor));
+    result.insert(QStringLiteral("net"), minorToDouble(totalGaveMinor - totalGotMinor));
+    return result;
+}
+
 void Ledger::setFilterMode(const QString &mode)
 {
     const QString cleaned = normaliseFilterMode(mode);

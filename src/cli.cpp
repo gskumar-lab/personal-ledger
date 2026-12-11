@@ -42,6 +42,9 @@ void printUsage()
              "                             validate the data file and print totals\n"
              "  ledger-app list [--filter MODE] [--tag TAG] [--search TEXT] [--data-dir DIR] [--json]\n"
              "                             list accounts matching filter/search\n"
+             "  ledger-app daybook [--type gave|got] [--range all|today|7d|30d|month]\n"
+             "                     [--tag TAG] [--search TEXT] [--data-dir DIR] [--json]\n"
+             "                             list chronological entries across all contacts\n"
              "  ledger-app reminders [--data-dir DIR] [--json]\n"
              "                             list overdue and upcoming due accounts\n"
              "  ledger-app add --name NAME --amount AMOUNT [--due YYYY-MM-DD] [--phone PHONE]\n"
@@ -170,6 +173,56 @@ int listAccounts(const QStringList &arguments)
               << (obj.value(QStringLiteral("dueDate")).toString().isEmpty()
                       ? QString()
                       : QStringLiteral(" | due ") + obj.value(QStringLiteral("dueDate")).toString())
+              << "\n";
+    }
+    out().flush();
+    return 0;
+}
+
+int daybookCommand(const QStringList &arguments)
+{
+    const bool json = arguments.contains(QStringLiteral("--json"));
+    const QString dataDir = optionValue(arguments, QStringLiteral("--data-dir"));
+    const QString type = optionValue(arguments, QStringLiteral("--type"));
+    const QString range = optionValue(arguments, QStringLiteral("--range"));
+    const QString tag = optionValue(arguments, QStringLiteral("--tag"));
+    const QString search = optionValue(arguments, QStringLiteral("--search"));
+
+    Settings settings;
+    Ledger ledger(dataDir, &settings);
+    if (ledger.dataError()) {
+        err() << ledger.notice() << "\n";
+        err().flush();
+        return 1;
+    }
+
+    const QVariantMap result = ledger.daybook(type.isEmpty() ? QStringLiteral("all") : type,
+                                              range.isEmpty() ? QStringLiteral("all") : range,
+                                              tag, search);
+    if (json) {
+        QJsonObject obj = QJsonObject::fromVariantMap(result);
+        obj.insert(QStringLiteral("ok"), true);
+        writeJson(obj);
+        return 0;
+    }
+
+    const QVariantList entries = result.value(QStringLiteral("entries")).toList();
+    if (entries.isEmpty()) {
+        out() << "No daybook entries match.\n";
+        out().flush();
+        return 0;
+    }
+    for (const auto &v : entries) {
+        const QVariantMap m = v.toMap();
+        const QString dir = m.value(QStringLiteral("type")).toString() == QLatin1String("gave")
+                                ? QStringLiteral("YOU GAVE")
+                                : QStringLiteral("YOU GOT");
+        out() << m.value(QStringLiteral("date")).toString() << " | "
+              << m.value(QStringLiteral("accountName")).toString() << " | "
+              << dir << " " << ledger.currency() << m.value(QStringLiteral("amount")).toDouble()
+              << (m.value(QStringLiteral("desc")).toString().isEmpty()
+                      ? QString()
+                      : QStringLiteral(" | ") + m.value(QStringLiteral("desc")).toString())
               << "\n";
     }
     out().flush();
@@ -438,6 +491,8 @@ int runCli(const QStringList &arguments)
         return check(arguments.mid(1));
     if (command == QLatin1String("list"))
         return listAccounts(arguments.mid(1));
+    if (command == QLatin1String("daybook"))
+        return daybookCommand(arguments.mid(1));
     if (command == QLatin1String("reminders"))
         return remindersCommand(arguments.mid(1));
     if (command == QLatin1String("add"))

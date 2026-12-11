@@ -407,7 +407,7 @@ Rectangle {
                                     text: {
                                         var bal = modelData.runningBalance || 0;
                                         if (Math.abs(bal) < 0.005)
-                                            return qsTr("Bal: %10 (Settled)").arg(ledger.currency);
+                                            return qsTr("Bal: %1 (Settled)").arg(Fmt.money(0, ledger.currency));
                                         var sign = bal > 0 ? "+" : "−";
                                         return qsTr("Bal: %1%2").arg(sign, Fmt.money(Math.abs(bal), ledger.currency));
                                     }

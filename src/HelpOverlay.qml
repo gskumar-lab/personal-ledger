@@ -11,6 +11,8 @@ Rectangle {
 
     property var shortcuts: [
         ["?", qsTr("Show this help")],
+        ["V", qsTr("Switch Contacts / Daybook view")],
+        ["Ctrl+1 / Ctrl+2", qsTr("Contacts / Daybook view")],
         ["Space", qsTr("Log an entry")],
         ["A", qsTr("Add an account")],
         ["E", qsTr("Edit the selected account")],

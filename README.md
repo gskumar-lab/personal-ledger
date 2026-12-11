@@ -7,8 +7,9 @@ single-contact & full PDF/CSV statements, configurable reminders, and Git sync.
 ![The ledger with a record selected](docs/screenshot.png)
 
 <details>
-<summary>More screenshots (You Gave / You Got &amp; Settings)</summary>
+<summary>More screenshots (Daybook, You Gave / You Got &amp; Settings)</summary>
 
+![Daybook cross-contact chronological timeline](docs/screenshot-daybook.png)
 ![Recording a You Got entry with live balance preview](docs/screenshot-entry.png)
 ![Settings dialog for currency, reminder window, and text size](docs/screenshot-settings.png)
 
@@ -24,6 +25,10 @@ Every account and transaction uses two physical directions:
 
 ## What it does
 
+- **50-50 Contacts split & Daybook view (`V`):** Switch between the **Contacts**
+  50-50 split (accounts list + passbook) and the **Daybook** cross-contact chronological
+  timeline (filterable by `You Gave` / `You Got`, date range, `#tag`, and search, with
+  period totals).
 - **Queues, tags & search:** **All** queue by default, plus **To receive**, **To give**,
   **Settled**, and **Overdue** (`1`–`5`); filter by **#tags** and live search (`/`), and sort
   by due date, remaining balance, name, or newest (remembered between launches).
@@ -140,6 +145,8 @@ sudo zypper install -y --allow-unsigned-rpm build/rpmbuild/RPMS/*/*.rpm
 | Key | Action |
 | --- | --- |
 | `↑` `↓` | Move through the list |
+| `V` | Switch between Contacts and Daybook views |
+| `Ctrl+1` / `Ctrl+2` | Open Contacts / Daybook view |
 | `Space` / `Enter` | Log an entry on the selected record |
 | `A` | Add an account |
 | `E` | Edit the selected account |
@@ -178,6 +185,7 @@ directory, `--json` outputs structured JSON, and commands exit `0` on success):
 ```sh
 ledger-app check --json
 ledger-app list --filter receive --tag rent --json
+ledger-app daybook --type got --range 7d --json
 ledger-app reminders --json
 ledger-app add --name "Asha" --amount 500 --due 2026-12-20 --phone 919876543210 --tags rent --json
 ledger-app pay --id <ID> --type got --amount 200 --desc "UPI" --json

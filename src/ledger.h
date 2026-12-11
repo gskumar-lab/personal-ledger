@@ -115,6 +115,10 @@ public:
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE void selectRelative(int delta);
     Q_INVOKABLE QVariantMap account(const QString &id) const;
+    Q_INVOKABLE QVariantMap daybook(const QString &typeFilter = QStringLiteral("all"),
+                                    const QString &rangeFilter = QStringLiteral("all"),
+                                    const QString &tagFilter = {},
+                                    const QString &search = {}) const;
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE QString exportCsv(const QString &path) const;
