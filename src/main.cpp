@@ -27,19 +27,19 @@ int main(int argc, char *argv[])
         if (command == QLatin1String("export") && arguments.contains(QLatin1String("--pdf"))) {
             QGuiApplication app(argc, argv);
             app.setApplicationName(QStringLiteral("ledger-app"));
-            app.setApplicationVersion(QStringLiteral("0.5.0"));
+            app.setApplicationVersion(QStringLiteral("0.5.1"));
             return runCli(arguments);
         }
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("ledger-app"));
-        app.setApplicationVersion(QStringLiteral("0.5.0"));
+        app.setApplicationVersion(QStringLiteral("0.5.1"));
         return runCli(arguments);
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ledger-app"));
     app.setApplicationDisplayName(QStringLiteral("Ledger"));
-    app.setApplicationVersion(QStringLiteral("0.5.0"));
+    app.setApplicationVersion(QStringLiteral("0.5.1"));
 
     app.setDesktopFileName(QStringLiteral("ledger-app"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("ledger-app"),

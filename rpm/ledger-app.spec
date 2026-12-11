@@ -1,5 +1,5 @@
 Name:           ledger-app
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Keyboard-driven desktop Khata and personal ledger app
 
@@ -45,6 +45,11 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Fri Dec 11 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.5.1-1
+- Make Contacts view a balanced 50-50 split and add chronological Daybook view
+- Make HeaderBar and DaybookView filter bar responsive for narrow windows and scaled text
+- Fix stale Daybook tagFilter state, list selection bounds clamping, and narrow-layout Details button click handling
+
 * Fri Dec 11 2026 Santhoshkumar G <gskumar25792@gmail.com> - 0.5.0-1
 - Redesign data schema v2 with minor-unit integer math, UUIDs, phone, tags, and You Gave / You Got entries
 - Add passbook running balances, single-contact PDF statements, Settings dialog, and tag/overdue filtering

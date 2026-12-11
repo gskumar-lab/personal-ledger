@@ -1,5 +1,5 @@
 pkgname=ledger-app
-pkgver=0.5.0
+pkgver=0.5.1
 pkgrel=1
 pkgdesc='Keyboard-driven desktop Khata and personal ledger app'
 arch=('x86_64' 'aarch64')

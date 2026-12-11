@@ -21,6 +21,21 @@ Item {
         return ledger.daybook(typeFilter, rangeFilter, tagFilter, searchBox.text);
     }
 
+    Connections {
+        target: ledger
+        function onTotalsChanged() {
+            if (root.tagFilter.length === 0)
+                return;
+            var tags = ledger.availableTags || [];
+            var needle = root.tagFilter.toLowerCase();
+            for (var i = 0; i < tags.length; ++i) {
+                if (tags[i].toLowerCase() === needle)
+                    return;
+            }
+            root.tagFilter = "";
+        }
+    }
+
     signal openContactRequested(string accountId)
     signal editEntryRequested(string accountId, var entry)
 
@@ -63,60 +78,66 @@ Item {
                 width: parent.width
                 spacing: 0
 
-                RowLayout {
+                Flow {
                     Layout.fillWidth: true
                     Layout.leftMargin: 24
                     Layout.rightMargin: 24
-                    implicitHeight: Style.dp(52)
-                    spacing: 4
+                    Layout.topMargin: 6
+                    Layout.bottomMargin: 8
+                    spacing: 10
 
-                    Repeater {
-                        model: [
-                            { key: "all", label: qsTr("All activity") },
-                            { key: "gave", label: qsTr("You Gave") },
-                            { key: "got", label: qsTr("You Got") }
-                        ]
+                    RowLayout {
+                        spacing: 4
+                        height: Style.dp(36)
 
-                        delegate: Item {
-                            implicitWidth: typeText.implicitWidth + 24
-                            implicitHeight: Style.dp(52)
+                        Repeater {
+                            model: [
+                                { key: "all", label: qsTr("All activity") },
+                                { key: "gave", label: qsTr("You Gave") },
+                                { key: "got", label: qsTr("You Got") }
+                            ]
 
-                            Text {
-                                id: typeText
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                color: root.typeFilter === modelData.key ? theme.foreground
-                                     : modelData.key === "gave" ? theme.red
-                                     : modelData.key === "got" ? theme.green
-                                                               : theme.muted
-                                font.pixelSize: Style.fs(14)
-                                font.bold: root.typeFilter === modelData.key
-                            }
+                            delegate: Item {
+                                implicitWidth: typeText.implicitWidth + 22
+                                implicitHeight: Style.dp(36)
 
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                width: parent.width
-                                height: 2
-                                color: modelData.key === "gave" ? theme.red
-                                     : modelData.key === "got" ? theme.green
-                                                               : theme.accent
-                                visible: root.typeFilter === modelData.key
-                            }
+                                Text {
+                                    id: typeText
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: root.typeFilter === modelData.key ? theme.foreground
+                                         : modelData.key === "gave" ? theme.red
+                                         : modelData.key === "got" ? theme.green
+                                                                   : theme.muted
+                                    font.pixelSize: Style.fs(14)
+                                    font.bold: root.typeFilter === modelData.key
+                                }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    root.typeFilter = modelData.key;
-                                    daybookList.forceActiveFocus();
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: modelData.key === "gave" ? theme.red
+                                         : modelData.key === "got" ? theme.green
+                                                                   : theme.accent
+                                    visible: root.typeFilter === modelData.key
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        root.typeFilter = modelData.key;
+                                        daybookList.forceActiveFocus();
+                                    }
                                 }
                             }
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
-
                     RowLayout {
                         spacing: 4
+                        height: Style.dp(36)
+
                         Repeater {
                             model: [
                                 { key: "all", label: qsTr("All time") },
@@ -157,11 +178,8 @@ Item {
 
                     Field {
                         id: searchBox
-                        Layout.leftMargin: 8
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 110
-                        Layout.maximumWidth: 230
-                        implicitHeight: Style.dp(32)
+                        width: Math.min(230, Math.max(140, root.width * 0.22))
+                        height: Style.dp(32)
                         placeholderText: qsTr("Search daybook  /")
                         Keys.onDownPressed: daybookList.forceActiveFocus()
                     }
@@ -340,7 +358,13 @@ Item {
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.daybookData.entries || []
-                currentIndex: count > 0 ? 0 : -1
+                currentIndex: 0
+                onCountChanged: {
+                    if (count === 0)
+                        currentIndex = -1;
+                    else if (currentIndex < 0 || currentIndex >= count)
+                        currentIndex = 0;
+                }
 
                 ScrollBar.vertical: ScrollBar {}
 
@@ -467,6 +491,7 @@ Item {
                             }
 
                             FlatButton {
+                                visible: root.width >= 680
                                 text: qsTr("Edit")
                                 implicitHeight: Style.dp(26)
                                 leftPadding: 10
@@ -476,6 +501,7 @@ Item {
                             }
 
                             FlatButton {
+                                visible: root.width >= 680
                                 text: qsTr("Open")
                                 implicitHeight: Style.dp(26)
                                 leftPadding: 10

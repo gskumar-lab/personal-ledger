@@ -141,6 +141,7 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
+                z: -1
                 acceptedButtons: Qt.LeftButton
                 onClicked: {
                     ledger.select(model.id);

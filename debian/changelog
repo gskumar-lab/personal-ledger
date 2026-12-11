@@ -1,3 +1,11 @@
+ledger-app (0.5.1-1) unstable; urgency=medium
+
+  * Make Contacts view a balanced 50-50 split and add chronological Daybook view.
+  * Make HeaderBar and DaybookView filter bar responsive for narrow windows and scaled text.
+  * Fix stale Daybook tagFilter state, list selection bounds clamping, and narrow-layout Details button click handling.
+
+ -- Santhoshkumar G <gskumar25792@gmail.com>  Fri, 11 Dec 2026 11:32:00 +0530
+
 ledger-app (0.5.0-1) unstable; urgency=medium
 
   * Redesign data schema v2 with minor-unit integer math, UUIDs, phone, tags, and You Gave / You Got entries.
